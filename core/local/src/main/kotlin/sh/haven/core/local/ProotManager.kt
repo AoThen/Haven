@@ -1272,20 +1272,33 @@ class ProotManager constructor(
     /**
      * Foreign-arch catalog installs the picker can offer (#325 UX): a
      * (distro, arch) pair for every catalog rootfs of a NON-host arch whose
-     * qemu-user loader is bundled in this build. Installed through the
-     * import path under [foreignDistroId] — which auto-detects the arch and
-     * arms qemu at launch — so this is discovery only, no new mechanism.
+     * qemu-user loader is bundled in this build and which is not already
+     * completely installed. Installed through the import path under
+     * [foreignDistroId] — which auto-detects the arch and arms qemu at
+     * launch — so this is discovery only, no new mechanism.
+     *
+     * Filters against [installedDistros] (complete rootfses with
+     * [ROOTFS_READY_MARKER]) rather than `DistroCatalog.all` so a foreign
+     * install whose post-extract hooks failed still appears in the picker
+     * for retry instead of vanishing from both lists (#840).
      */
     val availableForeignDistros: List<Pair<Distro, Arch>>
         get() {
             val host = Arch.current() ?: return emptyList()
-            val known = DistroCatalog.all.map { it.id }.toSet()
-            return DistroCatalog.builtins.flatMap { distro ->
-                distro.rootfsSources.keys
-                    .filter { it != host && qemuLoaderAvailable(it) }
-                    .filter { foreignDistroId(distro, it) !in known }
-                    .map { distro to it }
-            }
+            val installed = installedDistros.map { it.id }.toSet()
+            return availableForeignDistrosFor(host, installed, ::qemuLoaderAvailable)
+        }
+
+    internal fun availableForeignDistrosFor(
+        host: Arch,
+        installedIds: Set<String>,
+        loaderAvailable: (Arch) -> Boolean,
+    ): List<Pair<Distro, Arch>> =
+        DistroCatalog.builtins.flatMap { distro ->
+            distro.rootfsSources.keys
+                .filter { it != host && loaderAvailable(it) }
+                .filter { foreignDistroId(distro, it) !in installedIds }
+                .map { distro to it }
         }
 
     /** Import id a foreign-arch catalog install registers under (e.g. "debian-x86_64"). */
@@ -4829,6 +4842,37 @@ chmod +x /root/.vnc/xstartup""")
 
     /** Absolute in-guest path of the NMEA→PTY helper staged by [stageHavenGpsArtifacts]. */
     val havenGpsHelperGuestPath: String get() = "/usr/local/bin/haven-gps"
+
+    /**
+     * Stage the guest notification helper into the active rootfs at
+     * /usr/local/bin/haven-notify (#851). Text asset, ABI-independent;
+     * re-copied on every attach/session start (the stageHavenGpsArtifacts
+     * idiom) so an app update refreshes it. Returns the in-guest path, or null
+     * if there is no active rootfs — the bridge itself doesn't depend on staging.
+     */
+    fun stageHavenNotifyArtifacts(): String? {
+        if (!activeRootfsDir.isDirectory) {
+            Log.w(TAG, "[haven-notify] no active rootfs; helper not staged")
+            return null
+        }
+        val target = File(activeRootfsDir, "usr/local/bin/haven-notify")
+        return try {
+            target.parentFile?.mkdirs()
+            context.assets.open("haven-notify/haven-notify").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            target.setReadable(true, false)
+            target.setExecutable(true, false)
+            Log.d(TAG, "[haven-notify] staged haven-notify (${target.length()} bytes)")
+            "/usr/local/bin/haven-notify"
+        } catch (e: Exception) {
+            Log.w(TAG, "[haven-notify] failed to stage haven-notify: ${e.message}")
+            null
+        }
+    }
+
+    /** Absolute in-guest path of the notification helper staged by [stageHavenNotifyArtifacts]. */
+    val havenNotifyHelperGuestPath: String get() = "/usr/local/bin/haven-notify"
 
     fun migrateDesktopConfigs(de: DesktopEnvironment) {
         // Refresh the shim on every start so an app update's newer shim

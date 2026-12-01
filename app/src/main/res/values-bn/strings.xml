@@ -146,6 +146,10 @@
     <string name="app_agent_allow_for_minutes">%1$dm-এর জন্য অনুমোদন করুন</string>
     <string name="app_agent_pair">পেয়ার</string>
     <string name="app_agent_block_client">ব্লক করুন</string>
+    <string name="app_agent_egress_title">ইন্টারনেট ইগ্রেস অনুমতি দেবেন?</string>
+    <string name="app_agent_egress_scheme">স্কিম: %1$s</string>
+    <string name="app_agent_egress_allow_once">একবার অনুমতি দিন</string>
+    <string name="app_agent_egress_allow_session">সেশনের জন্য অনুমতি দিন</string>
     <string name="app_present_app_missing_details">অ্যাপ উইন্ডোর সংযোগ বিবরণ অনুপস্থিত।</string>
     <string name="app_present_dismiss">বন্ধ করুন</string>
     <string name="app_present_image_shared_cd">Agent-এর শেয়ার করা ছবি</string>
@@ -404,4 +408,24 @@
     <string name="app_desktop_engine_description">নেটিভ arm64 শেল ও ডেস্কটপের ইঞ্জিন। QEMU এমুলেশন, লো-পোর্ট রিম্যাপিং বা সরাসরি ট্রাফিক ব্লকিং সক্রিয় থাকলে স্বয়ংক্রিয়ভাবে PRoot ব্যবহৃত হয়।</string>
     <string name="app_desktop_engine_proot">PRoot (ডিফল্ট)</string>
     <string name="app_desktop_engine_chroot_ng">chroot-ng (seccomp, arm64)</string>
+    <string name="app_recipe_import_button">রেসিপি ইমপোর্ট করুন…</string>
+    <string name="app_recipe_import_title">গেস্ট রেসিপি ইমপোর্ট</string>
+    <string name="app_recipe_import_description">HTTPS URL বা JSON ফাইল থেকে রেসিপি ম্যানিফেস্ট লোড করুন। যোগ করার আগে শেল কমান্ডগুলো যাচাই করুন।</string>
+    <string name="app_recipe_import_url_label">ম্যানিফেস্ট HTTPS URL (ঐচ্ছিক)</string>
+    <string name="app_recipe_import_sha256_label">প্রত্যাশিত SHA-256 (ঐচ্ছিক, 64 হেক্স)</string>
+    <string name="app_recipe_import_json_label">অথবা রেসিপি JSON পেস্ট করুন</string>
+    <string name="app_recipe_import_load_file">.json ফাইল লোড করুন</string>
+    <string name="app_recipe_import_review">স্ক্রিপ্ট যাচাই করুন</string>
+    <string name="app_recipe_import_confirm">রেসিপি যোগ করুন</string>
+    <string name="widget_connections_title">Haven</string>
+    <string name="widget_connections_description">সংরক্ষিত SSH, ডেস্কটপ ও স্টোরেজ সংযোগ দ্রুত চালু করুন।</string>
+    <string name="widget_connections_empty">কোনো সংরক্ষিত সংযোগ নেই</string>
+    <string name="widget_connections_filter_action">ফিল্টার</string>
+    <string name="widget_config_title">সংযোগ উইজেট কনফিগার করুন</string>
+    <string name="widget_config_group_heading">যেখান থেকে সংযোগ দেখাবেন</string>
+    <string name="widget_config_all_connections">সব সংযোগ</string>
+    <string name="widget_config_sort_heading">সাজানোর ক্রম</string>
+    <string name="widget_config_sort_saved">সংরক্ষিত ক্রম</string>
+    <string name="widget_config_sort_recent">সাম্প্রতিক সংযোগ আগে</string>
+    <string name="widget_config_save">সংরক্ষণ</string>
 </resources>

@@ -46,9 +46,11 @@ import sh.haven.core.ssh.openkeychain.OpenKeychainKeyData
 import sh.haven.core.ssh.HostKeyAuthFailure
 import sh.haven.core.ssh.HostKeyResult
 import sh.haven.core.ssh.isSshNetworkError
+import sh.haven.core.ssh.LegacyHostKeyFallback
 import sh.haven.core.ssh.HostKeyVerifier
 import sh.haven.core.ssh.KeyboardInteractiveChallenge
 import sh.haven.core.ssh.KeyboardInteractivePrompter
+import sh.haven.core.ssh.isSavablePasswordPrompt
 import sh.haven.core.ssh.KnownHostEntry
 import sh.haven.core.ssh.SshClient
 import sh.haven.core.ssh.SshConnection
@@ -57,6 +59,8 @@ import sh.haven.core.ssh.sshEngineFromOptionsText
 import sh.haven.core.ssh.SshConnectionService
 import sh.haven.core.ssh.SshKeyExporter
 import sh.haven.core.ssh.SessionManager
+import sh.haven.core.ssh.killCommandOn
+import sh.haven.core.ssh.listCommandOn
 import sh.haven.core.session.SessionManagerRegistry
 import sh.haven.core.ssh.SshSessionManager
 import sh.haven.core.ssh.SshVerboseLogger
@@ -528,6 +532,21 @@ class ConnectionsViewModel @Inject constructor(
         .map { it.label }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "None")
 
+    /** Global default address family applied to NEW SSH connections (#855). */
+    val defaultAddressFamily: StateFlow<String> = preferencesRepository.defaultAddressFamily
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "AUTO")
+
+    internal suspend fun effectiveSshOptions(rawOptions: String?): Map<String, String> {
+        val parsed = ConnectionConfig.parseSshOptions(rawOptions)
+        val globalRefuseRsa = runCatching { preferencesRepository.sshRefuseRsa.first() }.getOrDefault(false)
+        val globalRequirePq = runCatching { preferencesRepository.sshRequirePqKex.first() }.getOrDefault(false)
+        return sh.haven.core.ssh.SshCryptoPolicy.withGlobalDefaults(
+            options = parsed,
+            globalRefuseRsa = globalRefuseRsa,
+            globalRequirePqKex = globalRequirePq,
+        )
+    }
+
     val batteryPromptDismissed: StateFlow<Boolean> = preferencesRepository.batteryPromptDismissed
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true) // default true to avoid flash
 
@@ -956,8 +975,12 @@ class ConnectionsViewModel @Inject constructor(
     class PendingKeyboardInteractiveAuth(
         val challenge: KeyboardInteractiveChallenge,
         private val deferred: CompletableDeferred<List<String>?>,
+        val canRememberPassword: Boolean = false,
+        val initialRememberPassword: Boolean = false,
+        private val onRememberDecision: ((responses: List<String>, rememberPassword: Boolean) -> Unit)? = null,
     ) {
-        fun submit(responses: List<String>) {
+        fun submit(responses: List<String>, rememberPassword: Boolean = initialRememberPassword) {
+            onRememberDecision?.invoke(responses, rememberPassword)
             deferred.complete(responses)
         }
         fun cancel() {
@@ -1053,10 +1076,57 @@ class ConnectionsViewModel @Inject constructor(
         }
     }
 
-    fun submitKeyboardInteractiveResponses(responses: List<String>) {
+    fun submitKeyboardInteractiveResponses(
+        responses: List<String>,
+        rememberPassword: Boolean? = null,
+    ) {
         val pending = _keyboardInteractiveAuth.value
-        android.util.Log.d("HavenKI", "VM submit called: responses=${responses.size} lens=${responses.map{it.length}} pending=${pending != null}")
-        pending?.submit(responses)
+        android.util.Log.d(
+            "HavenKI",
+            "VM submit called: responses=${responses.size} lens=${responses.map{it.length}} pending=${pending != null} remember=$rememberPassword",
+        )
+        if (rememberPassword != null) {
+            pending?.submit(responses, rememberPassword)
+        } else {
+            pending?.submit(responses)
+        }
+    }
+
+    private fun buildProfileKeyboardInteractivePrompter(
+        profile: ConnectionProfile,
+        multiUserProfile: Boolean = false,
+        onPrompted: (() -> Unit)? = null,
+        onRememberedPassword: (Boolean, String) -> Unit,
+    ): KeyboardInteractivePrompter = object : KeyboardInteractivePrompter {
+        override suspend fun prompt(challenge: KeyboardInteractiveChallenge): List<String>? {
+            onPrompted?.invoke()
+            val savableIdx = challenge.prompts.indexOfFirst { it.isSavablePasswordPrompt() }
+            val canRemember = !multiUserProfile && !profile.ephemeral && savableIdx >= 0
+            val initialRemember = canRemember && !profile.sshPassword.isNullOrEmpty()
+            val deferred = CompletableDeferred<List<String>?>()
+            _keyboardInteractiveAuth.value = PendingKeyboardInteractiveAuth(
+                challenge = challenge,
+                deferred = deferred,
+                canRememberPassword = canRemember,
+                initialRememberPassword = initialRemember,
+                onRememberDecision = if (canRemember) {
+                    { responses, remember ->
+                        onRememberedPassword(remember, responses.getOrNull(savableIdx).orEmpty())
+                    }
+                } else {
+                    null
+                },
+            )
+            return try {
+                deferred.await()
+            } finally {
+                _keyboardInteractiveAuth.value = null
+            }
+        }
+
+        override fun onBanner(destination: String, message: String) {
+            keyboardInteractivePrompter.onBanner(destination, message)
+        }
     }
 
     fun cancelKeyboardInteractive() {
@@ -1167,6 +1237,141 @@ class ConnectionsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Connect [client] and run interactive TOFU verification during KEX (before
+     * any credentials are sent to the server), keeping a post-connect fallback
+     * for unit-test doubles that stub [SshConnection.connect] without invoking
+     * `hostKeyGate`.
+     */
+    private suspend fun connectWithTofu(
+        client: SshConnection,
+        config: ConnectionConfig,
+        proxy: sh.haven.core.ssh.HavenProxy? = null,
+        keyboardInteractivePrompter: KeyboardInteractivePrompter? = null,
+        totpCodeProvider: (() -> String)? = null,
+        confirmOtp: Boolean = false,
+        preConnect: (suspend () -> Unit)? = null,
+        rejectedOnNewHostMessage: String = "Host key rejected by user",
+        rejectedOnChangeMessage: String = "Host key change rejected by user",
+        autoAccept: Boolean = false,
+        rememberPasswordProfile: ConnectionProfile? = null,
+        multiUserProfile: Boolean = false,
+        onKiPrompted: (() -> Unit)? = null,
+        onKiPasswordPersisted: ((ConnectionProfile) -> Unit)? = null,
+    ) {
+        var capturedKiPassword: Pair<Boolean, String>? = null
+        val effectivePrompter = if (
+            keyboardInteractivePrompter === this.keyboardInteractivePrompter &&
+            rememberPasswordProfile != null
+        ) {
+            buildProfileKeyboardInteractivePrompter(
+                profile = rememberPasswordProfile,
+                multiUserProfile = multiUserProfile,
+                onPrompted = onKiPrompted,
+                onRememberedPassword = { remember, pw -> capturedKiPassword = remember to pw },
+            )
+        } else {
+            keyboardInteractivePrompter
+        }
+        var verifiedInKex = false
+        val hostKeyEntry = client.connect(
+            config = config,
+            proxy = proxy,
+            keyboardInteractivePrompter = effectivePrompter,
+            totpCodeProvider = totpCodeProvider,
+            confirmOtp = confirmOtp,
+            preConnect = preConnect,
+            trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
+            hostKeyGate = { entry ->
+                runTofuVerification(
+                    entry = entry,
+                    clientToDisconnectOnReject = null,
+                    rejectedOnNewHostMessage = rejectedOnNewHostMessage,
+                    rejectedOnChangeMessage = rejectedOnChangeMessage,
+                    autoAccept = autoAccept,
+                )
+                verifiedInKex = true
+            },
+        )
+        if (!verifiedInKex) {
+            runTofuVerification(
+                entry = hostKeyEntry,
+                clientToDisconnectOnReject = client,
+                rejectedOnNewHostMessage = rejectedOnNewHostMessage,
+                rejectedOnChangeMessage = rejectedOnChangeMessage,
+                autoAccept = autoAccept,
+            )
+        }
+        val captured = capturedKiPassword
+        if (captured != null && rememberPasswordProfile != null &&
+            !rememberPasswordProfile.ephemeral && !multiUserProfile
+        ) {
+            val (remember, enteredPw) = captured
+            try {
+                if (remember && enteredPw.isNotEmpty()) {
+                    val updated = rememberPasswordProfile.copy(sshPassword = enteredPw)
+                    repository.save(updated)
+                    onKiPasswordPersisted?.invoke(updated)
+                } else if (!remember && rememberPasswordProfile.sshPassword != null) {
+                    val updated = rememberPasswordProfile.copy(sshPassword = null)
+                    repository.save(updated)
+                    onKiPasswordPersisted?.invoke(updated)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "could not persist keyboard-interactive password; keeping the session", e)
+                _error.value = appContext.getString(R.string.connections_error_credential_not_saved)
+            }
+        }
+    }
+
+    /**
+     * Silent fail-closed connect helper: requires the server's host key to
+     * match an already-trusted known host (or a trusted host CA) during KEX
+     * before sending credentials.
+     */
+    private suspend fun connectWithTrustedHostKey(
+        client: SshConnection,
+        config: ConnectionConfig,
+        hostLabel: String = config.host,
+        proxy: sh.haven.core.ssh.HavenProxy? = null,
+        preConnect: (suspend () -> Unit)? = null,
+    ) {
+        suspend fun verifyFailClosed(entry: KnownHostEntry?, disconnectOnReject: SshConnection?) {
+            when (verifyOrCaTrusted(entry)) {
+                is HostKeyResult.Trusted -> {}
+                is HostKeyResult.NewHost -> {
+                    disconnectOnReject?.disconnect()
+                    throw sh.haven.core.ssh.SshHostKeyRejectedException(
+                        entry!!,
+                        "Unknown host key for $hostLabel — open this connection from " +
+                            "the Connections tab first to verify and trust its host key.",
+                    )
+                }
+                is HostKeyResult.KeyChanged -> {
+                    disconnectOnReject?.disconnect()
+                    throw sh.haven.core.ssh.SshHostKeyRejectedException(
+                        entry!!,
+                        "Host key changed for $hostLabel — possible MITM",
+                    )
+                }
+            }
+        }
+        var verifiedInKex = false
+        val hostKeyEntry = client.connect(
+            config = config,
+            proxy = proxy,
+            preConnect = preConnect,
+            trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
+            hostKeyGate = { entry ->
+                verifyFailClosed(entry, disconnectOnReject = null)
+                verifiedInKex = true
+            },
+        )
+        if (!verifiedInKex) {
+            verifyFailClosed(hostKeyEntry, disconnectOnReject = client)
+        }
+    }
+
     /** Awaits [deferred] with [HOST_KEY_PROMPT_TIMEOUT_MS]; a timeout clears the stale prompt and counts as reject. */
     private suspend fun awaitHostKeyDecision(deferred: CompletableDeferred<Boolean>): Boolean {
         val decided = withTimeoutOrNull(HOST_KEY_PROMPT_TIMEOUT_MS) { deferred.await() }
@@ -1209,7 +1414,27 @@ class ConnectionsViewModel @Inject constructor(
     val navigateToWayland: StateFlow<Boolean> = _navigateToWayland.asStateFlow()
 
     /** Emitted to navigate to RDP screen with connection params. */
-    data class RdpNavigation(val host: String, val port: Int, val username: String, val password: String, val domain: String, val sshForward: Boolean = false, val sshSessionId: String? = null, val profileId: String? = null, val useNla: Boolean = true, val colorDepth: Int = 32, val portKnockSequence: String? = null, val portKnockDelayMs: Int = 100, val keyboardLayout: String? = null)
+    data class RdpNavigation(
+        val host: String,
+        val port: Int,
+        val username: String,
+        val password: String,
+        val domain: String,
+        val sshForward: Boolean = false,
+        val sshSessionId: String? = null,
+        val profileId: String? = null,
+        val useNla: Boolean = true,
+        val colorDepth: Int = 32,
+        val portKnockSequence: String? = null,
+        val portKnockDelayMs: Int = 100,
+        val keyboardLayout: String? = null,
+        val enableClipboard: Boolean = false,
+        val audioMode: String = ConnectionProfile.RdpAudioMode.PLAY_ON_DEVICE.name,
+        val sharedFolderUri: String? = null,
+        val enableLocation: Boolean = false,
+        val enableCamera: Boolean = false,
+        val enableMicrophone: Boolean = false,
+    )
     private val _navigateToRdp = MutableStateFlow<RdpNavigation?>(null)
     val navigateToRdp: StateFlow<RdpNavigation?> = _navigateToRdp.asStateFlow()
 
@@ -1822,7 +2047,12 @@ class ConnectionsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val existing = repository.getById(profile.id)
-                repository.save(profile)
+                // A connection arriving under a jump host goes after the
+                // children already there, not into an order arranged by hand.
+                val toSave = sortOrderAfterSiblings(profile, existing, connections.value)
+                    ?.let { profile.copy(sortOrder = it) }
+                    ?: profile
+                repository.save(toSave)
                 if (existing != null && routingOrEndpointChanged(existing, profile)) {
                     disconnectSessionsOnRouteChange(existing, profile)
                 }
@@ -2292,7 +2522,11 @@ class ConnectionsViewModel @Inject constructor(
                 label = "${profile.label} (copy)",
                 lastConnected = null,
             )
-            repository.save(copy)
+            repository.save(
+                sortOrderAfterSiblings(copy, existing = null, connections.value)
+                    ?.let { copy.copy(sortOrder = it) }
+                    ?: copy,
+            )
         }
     }
 
@@ -2758,6 +2992,38 @@ class ConnectionsViewModel @Inject constructor(
             )
             return
         }
+        // NetBird SSH JWT auth (#875): a NetBird SSH server authenticates a
+        // JWT (OIDC device flow) as the SSH password. Resolve it before
+        // connecting and hand it to connectSsh as the password.
+        if (profile.tunnelConfigId != null &&
+            sh.haven.core.tunnel.NetbirdSshJwt.isEnabledFromOptionsText(profile.sshOptions)
+        ) {
+            viewModelScope.launch {
+                _connectingProfileId.value = profile.id
+                _error.value = null
+                try {
+                    val jwt = withContext(Dispatchers.IO) {
+                        tunnelResolver.resolveNetbirdSshJwt(profile) { uri ->
+                            sh.haven.core.stepca.OidcAuthClient.DefaultLauncher(appContext)
+                                .launch(Uri.parse(uri))
+                        }
+                    }
+                    if (jwt.isNullOrBlank()) {
+                        _error.value = "NetBird SSH auth needs a NetBird tunnel on this connection"
+                        _connectingProfileId.value = null
+                        return@launch
+                    }
+                    connectSsh(
+                        profile, jwt, keyOnly = false, rememberPassword = false,
+                        usernameOverride = runtimeUsername, preselectedSessionName = sessionName,
+                    )
+                } catch (e: Exception) {
+                    _error.value = "NetBird SSH sign-in failed: ${e.message}"
+                    _connectingProfileId.value = null
+                }
+            }
+            return
+        }
         connectSsh(profile, password, keyOnly, rememberPassword, usernameOverride = runtimeUsername, preselectedSessionName = sessionName)
     }
 
@@ -2860,6 +3126,12 @@ class ConnectionsViewModel @Inject constructor(
                         portKnockSequence = profile.portKnockSequence,
                         portKnockDelayMs = profile.portKnockDelayMs,
                         keyboardLayout = profile.keyboardLayout,
+                        enableClipboard = profile.rdpClipboard,
+                        audioMode = profile.rdpAudioMode,
+                        sharedFolderUri = profile.rdpSharedFolderUri,
+                        enableLocation = profile.rdpLocation,
+                        enableCamera = profile.rdpCamera,
+                        enableMicrophone = profile.rdpMicrophone,
                     )
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to connect SSH tunnel host for RDP", e)
@@ -2874,7 +3146,26 @@ class ConnectionsViewModel @Inject constructor(
                     _connectingProfileId.value = null
                 }
             } else {
-                _navigateToRdp.value = RdpNavigation(host, port, username, rdpPassword, domain, profile.rdpSshForward, profileId = profile.id, useNla = profile.rdpUseNla, colorDepth = profile.rdpColorDepth, portKnockSequence = profile.portKnockSequence, portKnockDelayMs = profile.portKnockDelayMs, keyboardLayout = profile.keyboardLayout)
+                _navigateToRdp.value = RdpNavigation(
+                    host,
+                    port,
+                    username,
+                    rdpPassword,
+                    domain,
+                    profile.rdpSshForward,
+                    profileId = profile.id,
+                    useNla = profile.rdpUseNla,
+                    colorDepth = profile.rdpColorDepth,
+                    portKnockSequence = profile.portKnockSequence,
+                    portKnockDelayMs = profile.portKnockDelayMs,
+                    keyboardLayout = profile.keyboardLayout,
+                    enableClipboard = profile.rdpClipboard,
+                    audioMode = profile.rdpAudioMode,
+                    sharedFolderUri = profile.rdpSharedFolderUri,
+                    enableLocation = profile.rdpLocation,
+                    enableCamera = profile.rdpCamera,
+                    enableMicrophone = profile.rdpMicrophone,
+                )
             }
         }
     }
@@ -3115,6 +3406,13 @@ class ConnectionsViewModel @Inject constructor(
     fun cancelPendingOAuth(profile: ConnectionProfile) {
         rcloneSessionManager.getSessionsForProfile(profile.id).forEach {
             rcloneSessionManager.cancelPendingOAuth(it.sessionId)
+        }
+        // #839: marking the manager session is not enough on the stored-token
+        // refresh path — connectRclone's connectSession call is still blocking
+        // and its finally (which clears this) only runs when that returns.
+        // Drop the UI wait state now so Cancel always stops the spinner.
+        if (_connectingProfileId.value == profile.id) {
+            _connectingProfileId.value = null
         }
     }
 
@@ -3659,6 +3957,19 @@ class ConnectionsViewModel @Inject constructor(
     }
 
     /**
+     * Guest-wide "share device storage" preference (#301, #849). Surfaced
+     * here so a LOCAL profile's editor can reach it without the desktop
+     * screen. Global, not per-profile: applies to every local shell on the
+     * next launch. Mirrors DesktopViewModel.shareStorageWithGuest.
+     */
+    val shareStorageWithGuest: StateFlow<Boolean> =
+        localSessionManager.prootManager.shareStorageWithGuestFlow
+
+    fun setShareStorageWithGuest(enabled: Boolean) {
+        localSessionManager.prootManager.setShareStorageWithGuest(enabled)
+    }
+
+    /**
      * Delete a distro's rootfs. Reclaims the disk space and is the
      * recovery path when an install lands in a broken state. If the
      * deleted distro was active, ProotManager switches to the first
@@ -3896,6 +4207,11 @@ class ConnectionsViewModel @Inject constructor(
                 useAndroidShell = shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
                 prootDistroId = profile.prootDistroId,
                 localShellMode = shellMode,
+                localShellRoot = profile.localShellRoot,
+                localWorkingDir = profile.localWorkingDir,
+                localColorPrompt = profile.localColorPrompt,
+                localCustomPs1 = profile.localCustomPs1,
+                localShellCommand = profile.localShellCommand,
             )
             try {
                 localSessionManager.connectSession(sessionId)
@@ -4208,9 +4524,16 @@ class ConnectionsViewModel @Inject constructor(
         password: String,
         rememberPassword: Boolean?,
         multiUserProfile: Boolean,
+        skipHostPassword: Boolean = false,
     ) {
         try {
-            persistRememberedPasswordOrThrow(profile, password, rememberPassword, multiUserProfile)
+            persistRememberedPasswordOrThrow(
+                profile,
+                password,
+                rememberPassword,
+                multiUserProfile,
+                skipHostPassword,
+            )
         } catch (e: Exception) {
             // #582: this runs AFTER the server has authenticated us and the
             // session channel is open. Letting it throw unwound connectSsh,
@@ -4232,6 +4555,7 @@ class ConnectionsViewModel @Inject constructor(
         password: String,
         rememberPassword: Boolean?,
         multiUserProfile: Boolean,
+        skipHostPassword: Boolean = false,
     ) {
         if (multiUserProfile) return
 
@@ -4256,14 +4580,21 @@ class ConnectionsViewModel @Inject constructor(
             } else if (rememberPassword == false) {
                 sshKeyRepository.setStoredPassphrase(encryptedKeyId, null)
             }
-            // Migrate away from the conflated slot: a passphrase saved here
-            // by an older build (or fed in as a "host password") would keep
-            // showing as an SSH password in the audit.
-            if (rememberPassword != null && profile.sshPassword != null) {
+            // Migrate away from the conflated slot on legacy single-factor
+            // encrypted-key profiles (#290), without wiping a deliberate host
+            // login password on multi-factor SSH profiles (#892).
+            val usesSeparateHostPassword = profile.authMethodSpecs.any {
+                it is ConnectionProfile.AuthMethodSpec.Password ||
+                    it is ConnectionProfile.AuthMethodSpec.Totp ||
+                    it is ConnectionProfile.AuthMethodSpec.KeyboardInteractive
+            }
+            if (rememberPassword != null && profile.sshPassword != null && !usesSeparateHostPassword) {
                 repository.save(profile.copy(sshPassword = null))
             }
             return
         }
+
+        if (skipHostPassword) return
 
         if (rememberPassword == true && password.isNotBlank()) {
             repository.save(profile.copy(sshPassword = password))
@@ -4314,6 +4645,9 @@ class ConnectionsViewModel @Inject constructor(
             // Track whether we auto-created the jump session (for cleanup on failure)
             var autoCreatedJumpSessionId: String? = null
             var isFidoAuth = false
+            var effectiveProfile = profile
+            var kiPasswordPersisted = false
+            var promptedViaKiInThisConnect = false
             try {
                 // If profile has a jump host, establish that connection first.
                 // Skipped when reusing — the live client already rode its jump.
@@ -4404,7 +4738,7 @@ class ConnectionsViewModel @Inject constructor(
                             port = profile.port,
                             username = effectiveUsername,
                             authMethod = ConnectionConfig.AuthMethod.Password(""),
-                            sshOptions = ConnectionConfig.parseSshOptions(profile.sshOptions),
+                            sshOptions = effectiveSshOptions(profile.sshOptions),
                             remoteCommand = profile.remoteCommand,
                             requestPty = profile.requestPty,
                             reconnectPolicy = ConnectionConfig.ReconnectPolicy(autoReconnect = false),
@@ -4418,7 +4752,7 @@ class ConnectionsViewModel @Inject constructor(
                             port = profile.port,
                             username = effectiveUsername,
                             authMethod = authMethod,
-                            sshOptions = ConnectionConfig.parseSshOptions(profile.sshOptions),
+                            sshOptions = effectiveSshOptions(profile.sshOptions),
                             forwardAgent = profile.forwardAgent,
                             remoteCommand = profile.remoteCommand,
                             requestPty = profile.requestPty,
@@ -4440,17 +4774,34 @@ class ConnectionsViewModel @Inject constructor(
                         Log.d(TAG, "Connecting to ${LogRedact.host(config.host, config.port)} (proxy=${proxy != null})")
                         activeConnectingSshClient = client
                         try {
-                            val hostKeyEntry = client.connect(
-                                config,
+                            connectWithTofu(
+                                client = client,
+                                config = config,
                                 proxy = proxy,
                                 keyboardInteractivePrompter = keyboardInteractivePrompter,
                                 totpCodeProvider = buildTotpCodeProvider(profile),
                                 confirmOtp = profile.totpConfirmBeforeSend,
                                 preConnect = buildKnockHook(profile, verboseLogger),
-                                trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
+                                autoAccept = profile.usbDriveSerial != null,
+                                rememberPasswordProfile = profile,
+                                multiUserProfile = usernameOverride != null,
+                                onKiPrompted = { promptedViaKiInThisConnect = true },
+                                onKiPasswordPersisted = {
+                                    effectiveProfile = it
+                                    kiPasswordPersisted = true
+                                },
                             )
                             _sshAuthBanner.value = null
-                            runTofuVerification(hostKeyEntry, clientToDisconnectOnReject = client, autoAccept = profile.usbDriveSerial != null)
+                            // A server that only offers the SHA-1 ssh-rsa host key
+                            // connects via the legacy fallback (see
+                            // LegacyHostKeyFallback). Say so: the user should know
+                            // the handshake was weakened, and why.
+                            if (client.usedLegacyHostKeyFallback) {
+                                _warning.value = LegacyHostKeyFallback.degradedWarning(
+                                    config.host,
+                                    config.port,
+                                )
+                            }
                         } catch (e: HostKeyAuthFailure) {
                             _sshAuthBanner.value = null
                             // KEX succeeded but auth failed — still run the TOFU
@@ -4494,7 +4845,7 @@ class ConnectionsViewModel @Inject constructor(
                 }
 
                 // If session manager supports listing, check for existing sessions
-                val listCmd = sshSessionMgr.listCommand
+                val listCmd = sshSessionMgr.listCommandOn(client)
                 if (preselectedSessionName == null && listCmd != null) {
                     val existingSessions = withContext(Dispatchers.IO) {
                         try {
@@ -4517,7 +4868,13 @@ class ConnectionsViewModel @Inject constructor(
                         // return below exits before the post-finishConnect save block. If the
                         // user later cancels the picker, the saved passphrase is still valid
                         // and the "remember" intent was already given, so keeping it is fine.
-                        persistRememberedPassword(profile, password, rememberPassword, usernameOverride != null)
+                        persistRememberedPassword(
+                            effectiveProfile,
+                            password,
+                            rememberPassword,
+                            usernameOverride != null,
+                            skipHostPassword = kiPasswordPersisted,
+                        )
                         _sessionSelection.value = SessionSelection(
                             sessionId = sessionId,
                             profileId = profile.id,
@@ -4540,7 +4897,13 @@ class ConnectionsViewModel @Inject constructor(
                 )
 
                 // Save or clear remembered password after successful connect.
-                persistRememberedPassword(profile, password, rememberPassword, usernameOverride != null)
+                persistRememberedPassword(
+                    effectiveProfile,
+                    password,
+                    rememberPassword,
+                    usernameOverride != null,
+                    skipHostPassword = kiPasswordPersisted,
+                )
 
                 // Auto-deploy SSH key for VM connections after first password connect
                 if (password.isNotBlank()) {
@@ -4583,7 +4946,7 @@ class ConnectionsViewModel @Inject constructor(
                 // dead-ends to an error toast instead of the passphrase prompt.
                 val isPassphraseError = !isNetworkError &&
                     msg.contains("passphrase", ignoreCase = true)
-                val isAuthError = keyOnly && isAuthMessage
+                val isAuthError = keyOnly && isAuthMessage && !promptedViaKiInThisConnect
                 if (isKeyRefusal(e)) {
                     // The user was asked for a key's biometric ack and said no
                     // (or could not be asked) — a software-key unlock decline,
@@ -4612,7 +4975,10 @@ class ConnectionsViewModel @Inject constructor(
                 } else if (isPassphraseError) {
                     Log.d(TAG, "Encrypted-key passphrase failed — prompting (#292)")
                     _passwordFallback.value = profile
-                } else if (!keyOnly && isAuthMessage) {
+                } else if (promptedViaKiInThisConnect && msg.contains("Auth cancel", ignoreCase = true)) {
+                    // User tapped Cancel in KeyboardInteractiveDialog (#892) — stop quietly.
+                    _error.value = null
+                } else if ((!keyOnly || promptedViaKiInThisConnect) && isAuthMessage) {
                     _error.value = "Authentication failed — check username and password"
                 } else {
                     // #376: a network error on a private address may just mean
@@ -4726,17 +5092,17 @@ class ConnectionsViewModel @Inject constructor(
         if (interactive) {
             activeConnectingSshClient = sshClient
             try {
-                val hostKeyEntry = sshClient.connect(
-                    config,
+                connectWithTofu(
+                    client = sshClient,
+                    config = config,
                     proxy = proxy,
                     keyboardInteractivePrompter = keyboardInteractivePrompter,
                     totpCodeProvider = buildTotpCodeProvider(profile),
                     confirmOtp = profile.totpConfirmBeforeSend,
                     preConnect = buildKnockHook(profile, verboseLogger),
-                    trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
+                    rememberPasswordProfile = profile,
                 )
                 _sshAuthBanner.value = null
-                runTofuVerification(hostKeyEntry, clientToDisconnectOnReject = sshClient)
             } catch (e: HostKeyAuthFailure) {
                 _sshAuthBanner.value = null
                 if (!sshAuthBannerCancelled) {
@@ -4748,28 +5114,13 @@ class ConnectionsViewModel @Inject constructor(
                 _sshAuthBanner.value = null
             }
         } else {
-            val hostKeyEntry = sshClient.connect(
-                config,
+            connectWithTrustedHostKey(
+                client = sshClient,
+                config = config,
+                hostLabel = profile.host,
                 proxy = proxy,
                 preConnect = buildKnockHook(profile, verboseLogger),
-                trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
             )
-            when (verifyOrCaTrusted(hostKeyEntry)) {
-                is HostKeyResult.Trusted -> {}
-                is HostKeyResult.NewHost -> {
-                    // Fail closed: don't silently trust an unknown host in a
-                    // background/workspace connect; require interactive TOFU. (#5)
-                    sshClient.disconnect()
-                    throw Exception(
-                        "Unknown host key for ${profile.host} — open this connection from " +
-                            "the Connections tab first to verify and trust its host key.",
-                    )
-                }
-                is HostKeyResult.KeyChanged -> {
-                    sshClient.disconnect()
-                    throw Exception("Host key changed for ${profile.host} — possible MITM")
-                }
-            }
         }
         sshClient
     }
@@ -5250,7 +5601,7 @@ class ConnectionsViewModel @Inject constructor(
      */
     fun killRemoteSession(sessionName: String) {
         val sel = _sessionSelection.value ?: return
-        val killCmd = sel.manager.killCommand?.invoke(sessionName) ?: return
+        if (sel.manager.killCommand == null) return
         val client = when (sel.transportType) {
             "MOSH" -> moshPendingClient
             "ET" -> etPendingClient
@@ -5261,10 +5612,11 @@ class ConnectionsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    val killCmd = sel.manager.killCommandOn(client, sessionName) ?: return@withContext
                     client.execCommand(killCmd)
                 }
                 // Refresh the session list
-                val listCmd = sel.manager.listCommand ?: return@launch
+                val listCmd = sel.manager.listCommandOn(client) ?: return@launch
                 val updated = withContext(Dispatchers.IO) {
                     try {
                         val result = client.execCommand(listCmd)
@@ -5313,7 +5665,7 @@ class ConnectionsViewModel @Inject constructor(
                 // Give the session manager a moment to propagate the rename
                 kotlinx.coroutines.delay(500)
                 // Refresh the session list
-                val listCmd = sel.manager.listCommand ?: return@launch
+                val listCmd = sel.manager.listCommandOn(client) ?: return@launch
                 val updated = withContext(Dispatchers.IO) {
                     try {
                         val result = client.execCommand(listCmd)
@@ -5507,7 +5859,7 @@ class ConnectionsViewModel @Inject constructor(
                     port = jumpProfile.port,
                     username = jumpProfile.username,
                     authMethod = authMethod,
-                    sshOptions = ConnectionConfig.parseSshOptions(jumpProfile.sshOptions),
+                    sshOptions = effectiveSshOptions(jumpProfile.sshOptions),
                     addressFamily = jumpProfile.addressFamilyForSsh,
                     reconnectPolicy = jumpProfile.reconnectPolicy,
                 )
@@ -5521,22 +5873,18 @@ class ConnectionsViewModel @Inject constructor(
                 Log.d(TAG, "Jump host SSH connecting... (proxy=${jumpProxy != null})")
                 activeConnectingSshClient = jumpClient
                 try {
-                    val hostKeyEntry = jumpClient.connect(
-                        config,
+                    connectWithTofu(
+                        client = jumpClient,
+                        config = config,
                         proxy = jumpProxy,
                         keyboardInteractivePrompter = keyboardInteractivePrompter,
                         totpCodeProvider = buildTotpCodeProvider(jumpProfile),
                         confirmOtp = jumpProfile.totpConfirmBeforeSend,
-                        trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
-                    )
-                    _sshAuthBanner.value = null
-                    Log.d(TAG, "Jump host SSH connected, verifying host key...")
-                    runTofuVerification(
-                        hostKeyEntry,
-                        clientToDisconnectOnReject = jumpClient,
                         rejectedOnNewHostMessage = "Jump host key rejected by user",
                         rejectedOnChangeMessage = "Jump host key change rejected by user",
+                        rememberPasswordProfile = jumpProfile,
                     )
+                    _sshAuthBanner.value = null
                 } catch (e: HostKeyAuthFailure) {
                     _sshAuthBanner.value = null
                     if (!sshAuthBannerCancelled) {
@@ -6042,6 +6390,21 @@ class ConnectionsViewModel @Inject constructor(
                 // never part of a JSch/SSH auth chain.
                 ConnectionProfile.AuthMethodSpec.ProtonSrp -> null
             }
+        }.toMutableList()
+        // #892: when a multi-factor profile includes TOTP or KeyboardInteractive
+        // (e.g. [Key, TOTP]) and has a saved host login password, seed
+        // Password(fallbackPw) even without an explicit Password spec so PAM
+        // "Password:" rounds and 3-factor SSH password rounds auto-answer from
+        // the saved password without conflating it with any key passphrase.
+        val fallbackPw = password.ifEmpty { profile.sshPassword.orEmpty() }
+        if (fallbackPw.isNotEmpty() &&
+            specs.none { it is ConnectionProfile.AuthMethodSpec.Password } &&
+            specs.any {
+                it is ConnectionProfile.AuthMethodSpec.Totp ||
+                    it is ConnectionProfile.AuthMethodSpec.KeyboardInteractive
+            }
+        ) {
+            methods += ConnectionConfig.AuthMethod.Password(fallbackPw)
         }
         return when {
             methods.isEmpty() -> ConnectionConfig.AuthMethod.Password(password)
@@ -6545,7 +6908,7 @@ class ConnectionsViewModel @Inject constructor(
                 }
 
                 // Check for existing tmux/screen sessions
-                val listCmd = sshSessionMgr.listCommand
+                val listCmd = sshSessionMgr.listCommandOn(session.client)
                 if (listCmd != null) {
                     val existingSessions = withContext(Dispatchers.IO) {
                         try {
@@ -6825,7 +7188,8 @@ class ConnectionsViewModel @Inject constructor(
                     authMethod = keyAuth,
                 )
                 withContext(Dispatchers.IO) {
-                    testClient.connect(config)
+                    val proxy = tunnelResolver.havenProxy(profile)
+                    connectWithTrustedHostKey(testClient, config, profile.host, proxy = proxy)
                 }
                 // Key auth succeeded — already deployed
                 testClient.disconnect()
@@ -6845,9 +7209,9 @@ class ConnectionsViewModel @Inject constructor(
                     authMethod = ConnectionConfig.AuthMethod.Password(password),
                 )
                 withContext(Dispatchers.IO) {
-                    deployClient.connect(config)
+                    val proxy = tunnelResolver.havenProxy(profile)
+                    connectWithTrustedHostKey(deployClient, config, profile.host, proxy = proxy)
                 }
-                // Skip host key verification — we already verified during the connect
 
                 val pubKey = key.publicKeyOpenSsh.trim()
                 val command = "mkdir -p ~/.ssh && chmod 700 ~/.ssh && " +
@@ -6908,13 +7272,12 @@ class ConnectionsViewModel @Inject constructor(
                     }
                 }
                 try {
-                    val hostKeyEntry = client.connect(
-                        config,
+                    connectWithTofu(
+                        client = client,
+                        config = config,
                         proxy = proxy,
                         preConnect = buildKnockHook(profile, verboseLogger = null),
-                        trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
                     )
-                    runTofuVerification(hostKeyEntry, clientToDisconnectOnReject = client)
                 } catch (e: HostKeyAuthFailure) {
                     runTofuVerification(e.hostKey, clientToDisconnectOnReject = null)
                     throw e.cause ?: e
@@ -7067,6 +7430,11 @@ class ConnectionsViewModel @Inject constructor(
             useAndroidShell = shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
             prootDistroId = profile.prootDistroId,
             localShellMode = shellMode,
+            localShellRoot = profile.localShellRoot,
+            localWorkingDir = profile.localWorkingDir,
+            localColorPrompt = profile.localColorPrompt,
+            localCustomPs1 = profile.localCustomPs1,
+            localShellCommand = profile.localShellCommand,
         )
         try {
             localSessionManager.connectSession(sessionId)
@@ -7188,7 +7556,7 @@ class ConnectionsViewModel @Inject constructor(
                     port = profile.port,
                     username = profile.username,
                     authMethod = authMethod,
-                    sshOptions = ConnectionConfig.parseSshOptions(profile.sshOptions),
+                    sshOptions = effectiveSshOptions(profile.sshOptions),
                     forwardAgent = profile.forwardAgent,
                     remoteCommand = profile.remoteCommand,
                     requestPty = profile.requestPty,
@@ -7203,30 +7571,16 @@ class ConnectionsViewModel @Inject constructor(
                 } else {
                     tunnelResolver.havenProxy(profile)
                 }
-                val hostKeyEntry = client.connect(
-                    config,
+                // Silent TOFU is fail-closed: a background / workspace connect
+                // never silently trusts an unknown OR changed host key, and
+                // verifies during KEX before sending credentials (#5).
+                connectWithTrustedHostKey(
+                    client = client,
+                    config = config,
+                    hostLabel = profile.host,
                     proxy = proxy,
                     preConnect = buildKnockHook(profile, verboseLogger),
-                    trustedHostCaKeys = hostKeyVerifier.trustedHostCaKeys(),
                 )
-
-                // Silent TOFU is fail-closed: a background / workspace connect
-                // never silently trusts an unknown OR changed host key. Trust is
-                // established interactively via the host-key prompt. (#5)
-                when (val result = verifyOrCaTrusted(hostKeyEntry)) {
-                    is HostKeyResult.Trusted -> {}
-                    is HostKeyResult.NewHost -> {
-                        client.disconnect()
-                        throw Exception(
-                            "Unknown host key for ${profile.host} — open this connection from " +
-                                "the Connections tab first to verify and trust its host key.",
-                        )
-                    }
-                    is HostKeyResult.KeyChanged -> {
-                        client.disconnect()
-                        throw Exception("Host key changed for ${profile.host} — possible MITM")
-                    }
-                }
 
                 val sshSessionMgr = if (profile.remoteCommand.isNullOrBlank()) {
                     resolveSessionManager(profile)

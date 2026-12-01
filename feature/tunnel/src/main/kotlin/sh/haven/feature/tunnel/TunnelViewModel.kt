@@ -315,16 +315,27 @@ class TunnelViewModel @Inject constructor(
      * message. Doing deep validation here would duplicate parser logic
      * and risk drifting out of sync.
      */
-    fun addWireguardConfig(label: String, configText: String) {
+    fun addWireguardConfig(label: String, configText: String, underlayNetwork: String? = null) {
         if (label.isBlank()) {
             _error.value = "Label is required"
             return
         }
-        if (configText.isBlank()) {
+        val stripped = sh.haven.core.tunnel.WireguardUnderlayConfig.stripDirective(configText)
+        if (stripped.isBlank()) {
             _error.value = "Config text is required"
             return
         }
-        save(label, TunnelConfigType.WIREGUARD, configText.toByteArray())
+        val encoded = if (underlayNetwork != null) {
+            val pref = sh.haven.core.tunnel.UnderlayNetworkPreference.parseStrict(underlayNetwork)
+            if (pref == null) {
+                _error.value = "Underlay network must be DEFAULT, WIFI, CELLULAR, or ETHERNET"
+                return
+            }
+            sh.haven.core.tunnel.WireguardUnderlayConfig.withPreference(stripped, pref)
+        } else {
+            configText
+        }
+        save(label, TunnelConfigType.WIREGUARD, encoded.toByteArray(Charsets.UTF_8))
     }
 
     /**
@@ -415,9 +426,15 @@ class TunnelViewModel @Inject constructor(
      *
      * [managementURL] points at a self-hosted NetBird management server,
      * e.g. "https://netbird.example.com". Leave blank for NetBird's
-     * hosted default (#492).
+     * hosted default (#492). [rosenpass] enables NetBird's post-quantum
+     * Rosenpass key exchange for peers that require it (#662).
      */
-    fun addNetbirdConfig(label: String, setupKey: String, managementURL: String = "") {
+    fun addNetbirdConfig(
+        label: String,
+        setupKey: String,
+        managementURL: String = "",
+        rosenpass: Boolean = false,
+    ) {
         if (label.isBlank()) {
             _error.value = "Label is required"
             return
@@ -439,6 +456,7 @@ class TunnelViewModel @Inject constructor(
         val blob = sh.haven.core.tunnel.NetbirdConfigBlob(
             setupKey = setupKey.trim(),
             managementURL = trimmedUrl,
+            rosenpass = rosenpass,
         )
         save(label, TunnelConfigType.NETBIRD, blob.encode())
     }
@@ -507,16 +525,22 @@ class TunnelViewModel @Inject constructor(
      * edits). A live or resumable session made with the old settings is
      * ended first, so the next connect uses the new ones: signed out on the
      * gateway when the account changed (server / user / group), merely
-     * disconnected — still resumable — when only e.g. the password or pin
-     * did. Label and "Stay connected" edits leave a live tunnel alone.
+     * disconnected — still resumable — when only e.g. the password, pin, or
+     * underlay carrier did. Label and "Stay connected" edits leave a live
+     * tunnel alone.
      */
     fun updateAnyConnectConfig(id: String, label: String, form: AnyConnectForm) {
-        val blob = validateAnyConnect(label, form) ?: return
+        val blob = validateAnyConnect(label, form, editingId = id) ?: return
         viewModelScope.launch {
             val old = repository.getById(id)
                 ?.takeIf { it.typeEnum == TunnelConfigType.ANYCONNECT }
                 ?.let { AnyConnectConfigBlob.parse(it.configText) }
-            if (old != null && old.toNativeConfig() != blob.toNativeConfig()) {
+            if (old != null && (
+                    old.toNativeConfig() != blob.toNativeConfig() ||
+                        old.underlayTunnelId != blob.underlayTunnelId ||
+                        old.underlayNetwork != blob.underlayNetwork
+                )
+            ) {
                 val accountChanged = old.server != blob.server ||
                     !old.username.equals(blob.username, ignoreCase = true) ||
                     !old.authGroup.equals(blob.authGroup, ignoreCase = true)
@@ -526,7 +550,11 @@ class TunnelViewModel @Inject constructor(
         }
     }
 
-    private fun validateAnyConnect(label: String, form: AnyConnectForm): sh.haven.core.tunnel.AnyConnectConfigBlob? {
+    private fun validateAnyConnect(
+        label: String,
+        form: AnyConnectForm,
+        editingId: String? = null,
+    ): sh.haven.core.tunnel.AnyConnectConfigBlob? {
         if (label.isBlank()) {
             _error.value = "Label is required"
             return null
@@ -549,6 +577,16 @@ class TunnelViewModel @Inject constructor(
             _error.value = "Server certificate must look like pin-sha256:<base64>, sha256:<hex> or sha1:<hex>"
             return null
         }
+        val trimmedUnderlay = form.underlayTunnelId.trim()
+        if (editingId != null && trimmedUnderlay.isNotEmpty() && trimmedUnderlay == editingId) {
+            _error.value = "A tunnel cannot route its underlay through itself"
+            return null
+        }
+        val underlayPref = sh.haven.core.tunnel.UnderlayNetworkPreference.parseStrict(form.underlayNetwork)
+        if (underlayPref == null) {
+            _error.value = "Underlay network must be DEFAULT, WIFI, CELLULAR, or ETHERNET"
+            return null
+        }
         return sh.haven.core.tunnel.AnyConnectConfigBlob(
             server = server,
             username = form.username.trim(),
@@ -559,6 +597,8 @@ class TunnelViewModel @Inject constructor(
             secondaryPassword = form.secondaryPassword,
             serverCert = cert,
             stayConnected = form.stayConnected,
+            underlayTunnelId = trimmedUnderlay,
+            underlayNetwork = underlayPref.storageValue,
         )
     }
 
@@ -590,16 +630,32 @@ class TunnelViewModel @Inject constructor(
      * row's id, type, createdAt and owner so the encrypted-at-rest row stays
      * addressable and the list keeps its created ordering.
      */
-    fun updateWireguardConfig(id: String, label: String, configText: String) {
+    fun updateWireguardConfig(
+        id: String,
+        label: String,
+        configText: String,
+        underlayNetwork: String? = null,
+    ) {
         if (label.isBlank()) {
             _error.value = "Label is required"
             return
         }
-        if (configText.isBlank()) {
+        val stripped = sh.haven.core.tunnel.WireguardUnderlayConfig.stripDirective(configText)
+        if (stripped.isBlank()) {
             _error.value = "Config text is required"
             return
         }
-        update(id, label, configText.toByteArray())
+        val encoded = if (underlayNetwork != null) {
+            val pref = sh.haven.core.tunnel.UnderlayNetworkPreference.parseStrict(underlayNetwork)
+            if (pref == null) {
+                _error.value = "Underlay network must be DEFAULT, WIFI, CELLULAR, or ETHERNET"
+                return
+            }
+            sh.haven.core.tunnel.WireguardUnderlayConfig.withPreference(stripped, pref)
+        } else {
+            configText
+        }
+        update(id, label, encoded.toByteArray(Charsets.UTF_8))
     }
 
     /** Edit an existing Tailscale tunnel's label / authkey / control plane (#666). */
@@ -627,8 +683,14 @@ class TunnelViewModel @Inject constructor(
         update(id, label, blob.encode())
     }
 
-    /** Overwrite an existing NetBird tunnel's label / setup key / management URL (#666). */
-    fun updateNetbirdConfig(id: String, label: String, setupKey: String, managementURL: String = "") {
+    /** Overwrite an existing NetBird tunnel's label / setup key / management URL / rosenpass (#666, #662). */
+    fun updateNetbirdConfig(
+        id: String,
+        label: String,
+        setupKey: String,
+        managementURL: String = "",
+        rosenpass: Boolean = false,
+    ) {
         if (label.isBlank()) {
             _error.value = "Label is required"
             return
@@ -648,6 +710,80 @@ class TunnelViewModel @Inject constructor(
         val blob = sh.haven.core.tunnel.NetbirdConfigBlob(
             setupKey = setupKey.trim(),
             managementURL = trimmedUrl,
+            rosenpass = rosenpass,
+        )
+        update(id, label, blob.encode())
+    }
+
+    /**
+     * Create a Yggdrasil mesh tunnel config. [peers] is whitespace-separated
+     * outbound peer URIs (e.g. "tls://host:port"); at least one reachable peer
+     * is required or the node is isolated. [privateKey] (hex) is optional —
+     * empty generates a fresh identity, but persist a key to keep the mesh
+     * IPv6 address stable. [listen] accepts inbound peerings; [groupPassword]
+     * forms a private sub-network.
+     */
+    fun addYggdrasilConfig(
+        label: String,
+        peers: String,
+        privateKey: String = "",
+        listen: String = "",
+        ifMTU: Int = 0,
+        groupPassword: String = "",
+        underlayTunnelId: String = "",
+    ) {
+        if (label.isBlank()) {
+            _error.value = "Label is required"
+            return
+        }
+        val peerList = peers.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (peerList.isEmpty()) {
+            _error.value = "At least one peer URI is required (e.g. tls://host:port)"
+            return
+        }
+        val blob = sh.haven.core.tunnel.YggdrasilConfigBlob(
+            privateKey = privateKey.trim(),
+            peers = peerList,
+            listen = listen.split(Regex("\\s+")).filter { it.isNotBlank() },
+            ifMTU = ifMTU,
+            groupPassword = groupPassword.trim(),
+            underlayTunnelId = underlayTunnelId.trim(),
+        )
+        save(label, TunnelConfigType.YGGDRASIL, blob.encode())
+    }
+
+    /** Overwrite an existing Yggdrasil tunnel's label / peers / key / listen / MTU / group password / underlay carrier (#876). */
+    fun updateYggdrasilConfig(
+        id: String,
+        label: String,
+        peers: String,
+        privateKey: String = "",
+        listen: String = "",
+        ifMTU: Int = 0,
+        groupPassword: String = "",
+        underlayTunnelId: String = "",
+    ) {
+        if (label.isBlank()) {
+            _error.value = "Label is required"
+            return
+        }
+        val peerList = peers.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (peerList.isEmpty()) {
+            _error.value = "At least one peer URI is required (e.g. tls://host:port)"
+            return
+        }
+        val trimmedUnderlay = underlayTunnelId.trim()
+        if (trimmedUnderlay.isNotEmpty() && trimmedUnderlay == id) {
+            _error.value = "A tunnel cannot route its underlay through itself"
+            return
+        }
+        val blob = sh.haven.core.tunnel.YggdrasilConfigBlob(
+            privateKey = privateKey.trim(),
+            peers = peerList,
+            listen = listen.split(Regex("\\s+")).filter { it.isNotBlank() },
+            ifMTU = ifMTU,
+            groupPassword = groupPassword.trim(),
+            underlayTunnelId = trimmedUnderlay,
         )
         update(id, label, blob.encode())
     }
@@ -723,6 +859,8 @@ data class AnyConnectForm(
     val secondaryPassword: String = "",
     val serverCert: String = "",
     val stayConnected: Boolean = true,
+    val underlayTunnelId: String = "",
+    val underlayNetwork: String = "",
 ) {
     companion object {
         fun from(blob: sh.haven.core.tunnel.AnyConnectConfigBlob?) = AnyConnectForm(
@@ -734,6 +872,8 @@ data class AnyConnectForm(
             secondaryPassword = blob?.secondaryPassword.orEmpty(),
             serverCert = blob?.serverCert.orEmpty(),
             stayConnected = blob?.stayConnected ?: true,
+            underlayTunnelId = blob?.underlayTunnelId.orEmpty(),
+            underlayNetwork = blob?.underlayNetwork.orEmpty(),
         )
     }
 }

@@ -5,6 +5,228 @@ the corresponding GitHub Release; a release can't ship without its section
 (enforced by `scripts/check-changelog.sh` in CI). The GitHub "Full Changelog"
 compare link is appended automatically — don't add it here.
 
+## v6.0.2
+
+- Fix silent RDP audio on Windows 10/11 and GNOME Remote Desktop by echoing the full wire `wPackSize` in `TrainingConfirm` per MS-RDPEA 2.2.3.2, entering `Ready` immediately after format negotiation so `SetVolume` or `Wave2` packets (including `AUDIO_PLAYBACK_LOSSY_DVC`) arriving before or without `SNDC_TRAINING` do not mute the session, and routing RDPSND diagnostics to `android_logger` (#910, thanks CXwudi).
+- Add trackpad-style two-finger scrolling with configurable sensitivity, inversion, and momentum across VNC, RDP, SPICE, and Wayland remote desktops (#899, thanks boyce-ywr).
+- Compact the Connections list with right-aligned drag handles, merge quick-connect and filter into a single `Filter, or user@host` bar, tighten the Workspaces header, and support drag-reordering for connections nested under a jump host (#905, #906, thanks boyce-ywr).
+- Fix SSH session-manager probing on Windows cmd/PowerShell hosts (#902), skip injecting session-manager commands while an alternate-screen program is active (#908), make the session-manager attach banner dismissible and tighten the Keys Switch row (#907), and match VNC auth-failure hints to the scheme that actually ran (#901, thanks boyce-ywr).
+- Add subtle `KEYBOARD_TAP` haptic feedback on keyboard toolbar taps and hold-repeat starts with a Settings toggle across all 12 locales (#900, thanks iptsh), and an opt-in `Run root shell in init mount namespace` (`nsenter -t 1 -m`) setting under Settings -> Advanced for rooted Android shells (#909, thanks iptsh).
+- Harden GLKVM HID typing and desktop MCP input: enable `slow=1` and a 30 ms delay floor on `/api/hid/print`, add native kvmd keymap lookup (`GET /api/hid/keymaps`) with keyboard-online and CapsLock-off preflight, cache structured `/api/hid/inactivity` 404s per session, fix negative wheel-notch pacing, release held keys and modifiers in `finally` blocks during interrupted desktop chords, and preserve completed HID action results when follow-up observation fails.
+
+## v6.0.1
+
+- Stop failed file paste queue entries from retrying in an infinite loop by tracking attempted rows per pass, keeping progress counters aligned on retries, and reporting completed rows from the paste queue instead of attempt counts (#903, thanks tdakkota).
+- Route queued SSH file copies, listings, uploads, downloads, and move cleanups through `TransportSelector` so profiles configured for SCP or automatic SFTP/SCP fallback use the configured transport instead of forcing raw SFTP (#904, thanks tdakkota).
+
+## v6.0.0
+
+- Serve Haven's MCP endpoint over any inbound-capable userspace tunnel (`WireGuard`, `Tailscale`, `NetBird`, `Yggdrasil` with bracketed IPv6 URLs, `OpenVPN`, and `Cisco AnyConnect` / `ocserv`), adding `ListenTCP` and `LocalAddress` to `tsbridge` (`tsnet`), per-connection deadlines (`SetDeadlineMs`) across the 6 Go tunnel bridges, and `tunnelEndpointUrl` / `httpsEndpointUrl` reporting in `get_app_info`. Fresh installs keep tunnel MCP exposure off until enabled in Settings.
+- Harden inbound tunnel MCP exposure with 4 controls: a 64-connection ceiling (`503`) and separate request-read / response-write timeouts on `TunneledConnection`, a source IP/CIDR allowlist (`Allowed tunnel peer IPs / CIDRs`) checked before reading TLS or HTTP headers, a single-slot `PairingGate` (`429`) paired with a live `Allow new MCP pairings` lock (`401` when locked), and `Tunnel TLS` (`Auto` uses `http://` on end-to-end encrypted overlays and enforces `https://` via `McpLocalTlsManager` with dynamic tunnel-IP SANs on `OpenVPN` and `AnyConnect`; `Always HTTPS` enforces TLS on every tunnel).
+- Add bidirectional desktop terminal peering with Mutiny (`v1.0.0`) over Haven userspace tunnels (`Tunnel.dial`, without Android `VpnService`) or SSH local forwards: Tink AEAD-encrypted peer storage (`PairedMutinyPeerRepository`), 65-second `initialize` tap-to-pair (`MutinyPeerClient`), automatic non-secret pairing offers when Haven and Mutiny share a `tmux` session (`SharedSessionBeacon`), peer enrollment and revocation in Settings, Terminal overflow actions (`Open in Mutiny`, `Present to Mutiny…`, and `Mutiny sessions…` with multiplexer attach and an interactive Remote Pane Viewer/Driver), 6 MCP tools (`pair_mutiny_peer`, `list_mutiny_peers`, `revoke_mutiny_peer`, `get_mutiny_session_tree`, `handoff_session_to_mutiny`, and `present_to_mutiny`), and strings in 12 locales.
+- Harden MCP session binding, framing, and local TLS persistence: bind `Mcp-Session-Id` to origin and credential hash with lookup expiry and revocation eviction, reject `Transfer-Encoding` and duplicate security headers, fail closed on invalid IP allowlists and corrupt custom PKCS#12 bundles, enforce safe multiplexer session names across shell templates, and store `McpLocalTlsManager` keys and chains in a provider-independent AEAD format (`HAVEN-TLS-V2`) so Android BoringSSL reloads `[leaf, ca]` chains cleanly across restarts.
+- Add SSH RSA-2048 migration and post-quantum visibility/policy controls: display exact RSA key bit lengths and RSA-2048/weak badges in `Keys`, `known_hosts` verification, `list_ssh_keys`, and `list_known_hosts`; add a guided non-destructive `Rotate to Ed25519…` flow that generates a replacement key and repoints saved connections and identities; expose live negotiated SSH algorithms (KEX, PQ-hybrid status, host key, cipher, MAC, and strict KEX) plus a read-only `Check server crypto` audit (`sshd -T` and `/etc/ssh/ssh_host_*_key.pub`) in Terminal `Session security…`, `list_sessions`, and the `audit_ssh_crypto` MCP tool; and add opt-in global and per-profile `Refuse RSA algorithms` (`HavenRefuseRsa`) and `Require post-quantum KEX` (`HavenRequirePqKex`) toggles across both JSch and sshlib.
+- Fix an OpenVPN native `stop_session` use-after-free on connect timeout in `rclone-android/go/ovpnbridge/openvpn3`, tighten DNS private-IP SSRF checks in `host/linux-sandbox/haven-sandbox-helper`, fix semver RC-vs-final comparison in `UpdateChecker`, and preserve MFA `Remember password` state across multi-round keyboard-interactive prompts.
+
+## v5.94.92
+
+- Sync status and navigation bar icon contrast with the active theme (`Light`, `Dark`, and `System Default`) inside `HavenTheme`, track opaque terminal background luminance across color schemes in `HavenNavHost`, unwrap `ContextWrapper` chains when looking up the host `Window` in `TerminalScreen`, `RdpScreen`, and `VncScreen`, and enable edge-to-edge system bar contrast in `TaskerEditActivity` (#898, thanks iptsh).
+
+## v5.94.91
+
+- Bind `Ctrl+L` (`^L`) to `clear-screen` automatically in `Android Shell` (both unprivileged and `Start as root (su)`) and `Shizuku` sessions via an `mksh` `ENV` startup file that still sources `/system/etc/mkshrc` first and `$HOME/.mkshrc` last (#896, thanks iptsh).
+- Add `Color prompt`, `Custom prompt (PS1)`, and `Shell executable` options to `Android Shell` profiles (and `localColorPrompt`, `localCustomPs1`, and `localShellCommand` on MCP `create_connection`, `update_connection`, and `list_connections`), formatting the colored `mksh` prompt with `\001\r` non-printing ANSI delimiters and non-zero exit-code display while letting custom shells such as `zsh` or `bash` load their native startup files cleanly (#897, thanks iptsh).
+
+## v5.94.90
+
+- Confine long-press terminal text selection to drawn tmux, zellij, and herdr multiplexer panes (`detectPane` in `termlib`), preserving pane column bounds beside wide CJK sidebar glyphs, mapping `Mode: Word` and `Mode: Line` within the pane, joining multiplexer-wrapped lines, and adding a `Select Whole Screen` / `Select This Pane Only` overflow toggle across all 12 locales (`GlassHaven/termlib#8`, thanks boyce-ywr).
+
+## v5.94.89
+
+- Add opt-in `Start as root (su)` and `Starting directory` options to `Local` connection profiles in `Android Shell` mode (and `localShellRoot` / `localWorkingDir` on MCP `create_connection` and `update_connection`), running `cd` inside `su -c` before `exec /system/bin/sh -l` while keeping unprivileged shells unchanged by default (#894, thanks iptsh).
+- Add a dedicated `SSH keepalive` toggle and `Keepalive interval (seconds)` field to the SSH connection editor (and `serverAliveIntervalSeconds` on MCP connection tools), synced two-way with `ServerAliveInterval` in `SSH options` while preserving Haven's 15-second default (#895, thanks iptsh).
+
+## v5.94.88
+
+- Read `/proc/<pid>/cmdline` and `/proc/<pid>/environ` directly in-process in Kotlin inside `DesktopManager` instead of spawning `sh`, `tr`, `awk`, and `grep` child processes, inject `DesktopManager` lazily in `ForegroundSessionParticipantModule.prootDesktops`, and skip startup `Xvnc` orphan cleanup when no Local Linux distro rootfs is installed (#893, thanks iptsh).
+- Support optional `postInstallScript` hooks on community Local Linux `GuestAppPack` recipes (`install_app_pack` and `list_app_packs`), running with `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` in `PATH` right after distro package installation, `configWrites`, and `sha256sum -c` asset verification (#891, thanks pixel4696).
+
+## v5.94.87
+
+- Add a `Remember password` checkbox to `KeyboardInteractiveDialog` and mid-handshake SSH `password` prompts so multi-factor SSH profiles (such as `SSH key` + `TOTP` + `Password`) can save or clear the host login password in `Saved password` without conflating it with encrypted SSH key passphrases (#892, thanks iptsh).
+- Give OTP keywords precedence over generic password matching (including localized Linux-PAM password and one-time-password prompts), scope `Confirm OTP before sending` strictly to rounds containing an OTP prompt, preserve inline `Saved password` and multi-factor `TOTP` chains when a connection or group SSH Identity has no stored password, and prompt normally instead of auto-submitting an empty string when `Saved password` is blank (#892).
+
+## v5.94.86
+
+- Bind WireGuard and Cisco AnyConnect / `ocserv` underlay sockets and endpoint DNS lookups directly to a chosen physical Android network (`Underlay network`: `Wi-Fi`, `Cellular`, or `Ethernet` in the tunnel editor and `wireguardUnderlayNetwork` / `anyconnectUnderlayNetwork` on MCP `create_tunnel`) via `<android/multinetwork.h>` (`android_setsocknetwork` and `android_getaddrinfofornetwork`), so LAN-only Wi-Fi or Ethernet gateways remain reachable when mobile data or another interface holds the phone's default route (#876).
+
+## v5.94.85
+
+- Route Cisco AnyConnect and `ocserv` gateways through another saved tunnel's loopback SOCKS5 listener (`Route underlay through` in the tunnel editor and `anyconnectUnderlayTunnelId` on MCP `create_tunnel`) so internal gateways remain reachable when your phone is remote, covering aggregate XML auth, CSTP TLS `CONNECT`, session reconnects, and sign-out (#876).
+
+## v5.94.84
+
+- Route Yggdrasil `tcp://` and `tls://` peers through another saved tunnel's loopback SOCKS5 listener (`Route underlay through` in the tunnel editor and `yggdrasilUnderlayTunnelId` on MCP tunnel tools) so LAN-only mesh peers remain reachable when your phone is remote, with automatic one-hop carrier acquisition/refcounting and TLS SNI preservation (#876).
+
+## v5.94.83
+
+- Fix physical keyboard dead keys in the VNC viewer by sharing `PhysicalDeadKeyComposer` across terminal and VNC sessions so `COMBINING_ACCENT` and standalone dead accents compose accented characters instead of falling back to US QWERTY ASCII keys, while preserving `AltGr` when resolving printable characters (#759, #774).
+- Encode non-Latin-1 BMP and supplementary Unicode code points with X11's `0x01000000 | codePoint` KeySym prefix in `VncScreen.charToKeySym` and `VncClient.typeText`.
+
+## v5.94.82
+
+- Fix physical keyboard dead keys (such as Spanish `´` + `a`) emitting separate characters in terminal tabs by composing `COMBINING_ACCENT` and spacing dead accents in the Activity key interceptor before dispatching to the terminal (#759, thanks gitmoncode).
+- Refresh feature documentation for Tasker/Automate HMAC plug-in actions, the Saved Connections widget, RDP redirection, and the Linux host egress sandbox.
+
+## v5.94.81
+
+- Add `/etc/os-release` distro and minimum `VERSION_ID` gating plus per-distro `extraPackages` to community Guest App Pack and Guest Service Preset recipes, filter incompatible recipes in `Desktop -> Manage` and MCP catalog listings, and document the `schemaVersion: 1` JSON recipe format (#891, thanks pixel4696).
+
+## v5.94.80
+
+- Add a resizable Saved Connections home-screen widget with protocol badges, optional per-widget connection group filtering, saved-order or recent-first sorting, automatic updates when saved connections change, and one-tap connect across cold start and biometric lock (#852, thanks LeoMerlino).
+
+## v5.94.79
+
+- Import community Guest App Pack and Guest Service Preset recipes from HTTPS manifest URLs (with optional SHA-256 manifest pinning) or local `.json` files under `Desktop -> Manage`, previewing the generated guest shell commands and supervised daemon commands before adding, with MCP `import_guest_recipes`, `export_guest_recipes`, `list_service_presets`, and `install_service_preset` support (#891, thanks pixel4696).
+
+## v5.94.78
+
+- Download and install Haven updates directly from the Settings -> About release-notes dialog on GitHub Release installs: automatically matches your CPU ABI and build flavour (full, storage, or terminal), verifies the APK against `SHA256SUMS` and Haven's release signing key, and installs via Shizuku or Android's system package installer (#874, thanks n1x0l4s).
+
+## v5.94.77
+
+- Show release notes inline in Settings -> About when a newer GitHub release is available, add a quiet badge dot on Settings and About instead of extra notifications, link F-Droid installs directly to Haven's F-Droid page, and document Haven's rolling-release cadence (#874, thanks n1x0l4s).
+
+## v5.94.76
+
+- Verify SSH host keys during key exchange before sending user authentication credentials on both the JSch and sshlib engines, and fail closed on unknown host keys during background auto-reconnect and auto-deploy (#813).
+- Add `SECURITY.md` pointing vulnerability disclosures to private GitHub Security Advisories.
+
+## v5.94.75
+
+- Enforce Android private-keyboard mode across PasswordField, credential/PIN/token/key inputs, and remote-desktop and terminal compose bars so secrets are not fed into keyboard learning dictionaries.
+- Add per-connection RDP microphone input redirection (#890, thanks CXwudi).
+- Surface backgrounded agent egress consent on an urgent channel with direct Allow once, Allow session, and Deny actions (#889).
+
+Revealing a password now switches the input type to `PasswordVisible` with autocorrect disabled while preserving `IME_FLAG_NO_PERSONALIZED_LEARNING` on `EditorInfo.imeOptions`. The repository also now includes the Linux host network-jail bundle (`host/linux-sandbox/`) for pairing desktop agent sandboxes with Haven's signed egress-consent gate.
+
+## v5.94.74
+
+- Add per-connection RDP sound and device redirection: choose remote audio routing (Play on this device, Play on remote PC, or Never), two-way text clipboard sync, single-folder sharing via Android's folder picker, location forwarding, and camera redirection (#890, thanks CXwudi).
+- Emit the dropped-tab error message before marking an SSH session reconnected when a server enforces MaxSessions (#888).
+
+## v5.94.73
+
+- Fix SSH tabs dropping when a server lowers its MaxSessions limit while you have many tabs open: reconnecting now dials an overflow connection for the extra tabs instead of losing them silently, and any tab that still cannot reopen is named in an error message (#888).
+- Fix the agent consent sheet appearing blank until you tap it: the sheet now draws as soon as the request arrives.
+
+## v5.94.72
+
+- Fix UML guest desktops failing to boot on some Android versions ("SIGSYS: blocked syscall 436 / start_userspace failed"): the guest kernel now handles the close_range syscall that those Android seccomp policies block, so the guest boots instead of dying at startup (#877).
+- Add a controlled internet-egress consent tool for sandboxed agents: a root egress proxy can ask you to approve an arbitrary-host request on the phone (Allow once / Allow session / Deny), and the decision is cryptographically signed so a sandboxed agent cannot forge an approval.
+
+## v5.94.71
+
+- Fix hybrid post-quantum SSH keys (ssh-mldsa44-ed25519) importing but then falling back to password: the sshlib engine only offers these key types when the device's crypto providers can perform the composite signature, which most Android builds cannot. Haven now registers its bundled BouncyCastle when the platform lacks the service, so the key is actually offered to the server (#859).
+
+## v5.94.70
+
+- Yggdrasil mesh dial timeouts now explain the likely cause: the local node needs at least one working peer link, and LAN-only peer addresses are unreachable from a remote network. The error points at the fix (join that LAN, or add a public peer both ends can reach) instead of a bare timeout (#876).
+
+## v5.94.69
+
+- When a self-hosted NetBird management server cannot be reached, Haven now explains the likely cause instead of showing a bare timeout: a LAN-only management address is unreachable from a remote network, so the phone needs to be on that LAN or on a VPN that routes to it. Timeouts against the hosted NetBird service point at the phone's connectivity instead (#876).
+
+## v5.94.68
+
+- GLKVM remote-desktop agent tools are now mouse-jiggler aware: capture_desktop_tab and inspect_desktop_tab report the jiggler's state, whether the pointer position is last-sent (the jiggler can drift it), and seconds since the last HID input on upstream PiKVM. The OCR cache only dismisses tiny screen changes as jiggler wobble while the jiggler is actually running, so real small changes are no longer dropped when it is off, for example after a KVM reboot.
+
+## v5.94.67
+
+- Fix the false "Connection timed out" on slow cloud-storage first-connects: storage connections get a five-minute watchdog instead of the generic 20 seconds, and Cancel now stops a pending storage connect even when it is a token refresh rather than a browser sign-in (#839, thanks ghanan).
+
+## v5.94.66
+
+- Add a shortcut toolbar setting (Settings → Terminal): Always show, Always hide, or Auto, which hides the Ctrl/Alt/arrow rows while a physical keyboard is attached and usable. When the rows are hidden, a small handle at the bottom of the terminal brings them back for the session, and they return automatically while text is selected so copy/paste stays reachable (#870, thanks Ign1x).
+
+## v5.94.65
+
+- Make cloud storage first-connect more reliable: Haven now raises rclone's connect timeout and retry counts, so the initial Google Drive (and other OAuth remote) connection recovers from a brief network blip on its own instead of showing a timeout that a reconnect then clears (#839, thanks ghanan).
+
+## v5.94.64
+
+- Add NetBird SSH sign-in (JWT): for NetBird SSH servers that require authentication, a per-connection option signs in with your NetBird identity in a browser and uses the resulting token as the SSH password (#875, thanks Slayerx96).
+
+## v5.94.63
+
+- Add a "CJK compose mode by default" keyboard setting: new terminal sessions start in compose (中) mode so Chinese/Japanese/Korean input works without toggling 中 each session. The toolbar 中 key still overrides per session (#872, thanks Ign1x).
+- Release builds now ship the arm64 assets immediately and fill the rarer armv7/x64 assets nightly for the latest release.
+
+## v5.94.62
+
+- Add a storage build: the terminal app plus rclone cloud storage (Filen, Mega, Google Drive and the other rclone remotes), without the desktop and media parts — a smaller option for remote-storage use (#848, thanks ghanan). Take the `-storage` APK from the release assets; the lean `-terminal` APK now correctly documents that it has SFTP files but not rclone cloud storage.
+
+## v5.94.61
+
+- Fix Left/Right arrow keys navigating the tab strip instead of moving the terminal cursor after switching sessions on Samsung keyboards: the keyboard rebind now forces focus onto the terminal editor on slow IMEs (#869, thanks Ign1x).
+
+## v5.94.60
+
+- Clarify the Secure keyboard mode description: it now notes that Chinese/Japanese/Korean composition is disabled in Secure mode, and points to the toolbar 中 (compose) toggle or Standard mode for CJK input (#872, thanks Ign1x).
+
+## v5.94.59
+
+- Fix Backspace, arrows and Enter being ignored or toggling fullscreen after switching between terminal tabs. The keyboard is now rebound to the newly-active session's editor once it is ready, rather than giving up before it attaches (#869, thanks Ign1x).
+
+## v5.94.58
+
+- Add Yggdrasil as a tunnel type: a decentralized, end-to-end-encrypted IPv6 mesh with no coordination server. Add peers manually in the tunnel editor, or use `create_tunnel` with type `YGGDRASIL`; SSH, SFTP and other backends then route over the mesh by its IPv6 address. Like the other tunnels it runs as an in-process proxy and does not take the system VPN slot.
+- NetBird tunnels that use Rosenpass post-quantum key exchange now complete the handshake when the phone initiates it, as well as when the peer does (#662, thanks Slayerx96).
+- Connect to servers that only offer the legacy SHA-1 `ssh-rsa` host key. When host key negotiation fails, the connection is retried once with `ssh-rsa` appended to the proposal, so modern algorithms stay first and unaffected servers never see the retry. A "Retry with legacy ssh-rsa host key" switch in the connection's Terminal options (on by default) turns this off, and a warning names the weakened handshake when it is used (#865, thanks zy8270).
+- Preview Markdown files in a built-in viewer from the file browser (#850, thanks boyce-ywr).
+- Fix a crash when starting a Tailscale tunnel on devices whose default log-state directories are unwritable: the tunnel now sets a writable log directory before starting (#866, thanks ikizu-aep).
+- Answer OSC 10/11 foreground and background color queries so terminal programs can detect the active light or dark scheme (#867, thanks chmouel).
+- Move the terminal fullscreen toggle into the tab strip so it no longer overlaps TUI corners (#868, thanks boyce-ywr).
+- Fix an external keyboard's arrows, Backspace and Enter being ignored or toggling fullscreen in SSH sessions: the terminal editor is re-armed to take focus before the keyboard is raised (#869, #871, thanks boyce-ywr).
+
+## v5.94.57
+
+- Add a global default address family that new SSH connections inherit (Settings → Default address family), including IPv6-preferred / IPv4-preferred modes that fall back to the other family when the preferred one is unreachable. Existing connections keep their own setting (#855, thanks Az-1-2).
+
+## v5.94.56
+
+- Give guest notifications (posted by Linux guest programs via haven-notify) a Haven-branded terminal-prompt small icon instead of the generic system info icon (#851, thanks DragonXen).
+
+## v5.94.55
+
+- Add IPv6-preferred and IPv4-preferred address-family modes for SSH connections: try the preferred family first and fall back to the other if it is unreachable, rather than the hard only-modes that fail outright (#855, thanks Az-1-2).
+
+## v5.94.54
+
+- Show the connection a terminal tab belongs to under its session name, so a strip of tmux tabs no longer reads "default default default" with nothing saying which machine each one is (#862, thanks boyce-ywr).
+- Import post-quantum SSH keys such as ssh-mldsa44-ed25519 that the default engine's key parser rejects; use them with the sshlib engine (#859, thanks Slayerx96).
+
+## v5.94.53
+
+- Add a Rosenpass (post-quantum key exchange) toggle for NetBird tunnels, for networks whose peers require it. It is in the NetBird tunnel editor, and on the agent surface as `netbirdRosenpass` in `create_tunnel` (#662, thanks Slayerx96).
+
+## v5.94.52
+
+- Fix USB/IP device forwarding stalling when the host keeps an interrupt endpoint polled (for example a forwarded SDR's RNDIS network function): idle IN polls now yield the shared connection lock and complete zero-length reads, so control and data transfers no longer time out (#854).
+
+## v5.94.51
+
+- Let Linux guest programs post Android notifications through a new `haven-notify` helper, so scripts and long-running jobs in the proot guest can alert you on the phone. Off by default; enable it under Settings, or attach it on demand from the agent MCP surface (#851, thanks DragonXen).
+
+## v5.94.50
+
+- Surface the guest storage-share toggle in the local shell's connection editor, so you can stop the guest reaching your shared storage without opening the desktop settings (#849).
+
+## v5.94.49
+
+- Refresh the system file picker's list of storage roots when sessions connect or disconnect, so newly connected remote storage appears without reopening the picker (#698).
+
 ## v5.94.48
 
 - Omit non-shaping format controls such as U+FFF9 from terminal rendering so they no longer draw a missing-glyph box over the next cell.

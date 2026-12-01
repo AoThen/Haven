@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import sh.haven.core.data.db.entities.ConnectionLog
@@ -82,6 +83,180 @@ private val ANDROID_SHELL_FALLBACK_DIRS = listOf(
     "/vendor/bin",
 )
 
+private fun shSingleQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+/**
+ * Startup script sourced via `ENV` by interactive Android `mksh` (`/system/bin/sh`)
+ * sessions (#896, #897).
+ *
+ * Written in portable POSIX syntax so `sh -n` and non-`mksh` `/bin/sh` shells
+ * parse it cleanly:
+ * 1. Sources `/system/etc/mkshrc` first (if readable) to preserve Android's
+ *    `HOSTNAME`, `USER`, `PS1`, `precmd`, and convenience aliases.
+ * 2. Under `mksh` (`KSH_VERSION` non-empty), binds `^L` (`Ctrl+L`, `0x0C`) to
+ *    `clear-screen` (`mksh` defaults `^L` to `redraw` and `^[L` to `clear-screen`).
+ * 3. Applies [customPs1] (when non-blank) or an ANSI-colored prompt wrapped in
+ *    `mksh`'s `\001\r` non-printing escape delimiters (when [colorPrompt] is true)
+ *    so line wrapping never miscounts ANSI colour bytes.
+ * 4. Sources `$HOME/.mkshrc` last (if readable) so user dotfiles can override.
+ */
+internal fun buildAndroidMkshrcContent(
+    colorPrompt: Boolean = false,
+    customPs1: String? = null,
+): String = buildString {
+    appendLine("[ -r /system/etc/mkshrc ] && . /system/etc/mkshrc")
+    appendLine("if [ -n \"\${KSH_VERSION:-}\" ]; then")
+    appendLine("  bind '^L=clear-screen' 2>/dev/null || true")
+    appendLine("fi")
+    val effectiveCustomPs1 = customPs1?.takeIf { it.isNotEmpty() }
+    if (effectiveCustomPs1 != null) {
+        appendLine("PS1=${shSingleQuote(effectiveCustomPs1)}")
+        appendLine("export PS1")
+    } else if (colorPrompt) {
+        appendLine("if [ -n \"\${KSH_VERSION:-}\" ]; then")
+        appendLine("  : \"\${HOSTNAME:=\$(getprop ro.product.device 2>/dev/null)}\"")
+        appendLine("  : \"\${HOSTNAME:=android}\"")
+        appendLine("  : \"\${USER:=\$(id -un 2>/dev/null || echo shell)}\"")
+        appendLine("  _hc_soh=\$(printf '\\001')")
+        appendLine("  _hc_cr=\$(printf '\\r')")
+        appendLine("  _hc_esc=\$(printf '\\033')")
+        appendLine("  _haven_precmd() {")
+        appendLine("    _he=\$?")
+        appendLine("    _hc_cols=\${COLUMNS:-80}")
+        appendLine("    if [ \"\$_hc_cols\" -ge 1 ] && [ \"\$_hc_cols\" -le 500 ] 2>/dev/null; then")
+        appendLine("      printf '%s%*s%s' \"\${_hc_soh}\" \"\$_hc_cols\" \"\" \"\${_hc_cr}\${_hc_esc}[K\${_hc_soh}\"")
+        appendLine("    fi")
+        appendLine("    if [ \"\$_he\" -ne 0 ]; then")
+        appendLine("      printf '%s' \"\${_hc_soh}\${_hc_esc}[1;33m\${_hc_soh}[\${_he}] \${_hc_soh}\${_hc_esc}[0m\${_hc_soh}\"")
+        appendLine("    fi")
+        appendLine("  }")
+        appendLine("  _hc_uid=\"\${USER_ID:-\$(id -u 2>/dev/null || echo 1)}\"")
+        appendLine("  if [ \"\$_hc_uid\" -eq 0 ] 2>/dev/null; then")
+        appendLine("    PS1=\"\${_hc_soh}\${_hc_cr}\\\$(_haven_precmd)\${_hc_soh}\${_hc_esc}[1;31m\${_hc_soh}\\\$USER@\\\$HOSTNAME\${_hc_soh}\${_hc_esc}[0m\${_hc_soh}:\${_hc_soh}\${_hc_esc}[1;34m\${_hc_soh}\\\${PWD:-?}\${_hc_soh}\${_hc_esc}[0m\${_hc_soh} # \"")
+        appendLine("  else")
+        appendLine("    PS1=\"\${_hc_soh}\${_hc_cr}\\\$(_haven_precmd)\${_hc_soh}\${_hc_esc}[1;32m\${_hc_soh}\\\$USER@\\\$HOSTNAME\${_hc_soh}\${_hc_esc}[0m\${_hc_soh}:\${_hc_soh}\${_hc_esc}[1;34m\${_hc_soh}\\\${PWD:-?}\${_hc_soh}\${_hc_esc}[0m\${_hc_soh} \\\$ \"")
+        appendLine("  fi")
+        appendLine("  unset _hc_uid")
+        appendLine("  export HOSTNAME USER PS1")
+        appendLine("fi")
+    }
+    appendLine("[ -n \"\${HOME:-}\" ] && [ -r \"\$HOME/.mkshrc\" ] && . \"\$HOME/.mkshrc\"")
+}
+
+/**
+ * Build `(command, args)` for `LocalShellMode.ANDROID_SHELL` (#270, #894, #896, #897).
+ *
+ * - Default (`startAsRoot = false`, `workingDir = null`, `mkshrcPath = null`,
+ *   `customShell = null`): changes into [defaultHomeDir] and `exec`s an interactive
+ *   login shell (`-l`).
+ * - [mkshrcPath]: exports `ENV` pointing at Haven's generated `mkshrc` wrapper
+ *   (including inside `su -c`, falling back to `/data/local/tmp/.haven-mkshrc` if
+ *   SELinux restricts `su` from reading the app cache dir).
+ * - [customShell]: resolves the requested shell executable (`command -v` + `-x`,
+ *   evaluated inside `su -c` when [startAsRoot] is true), updates `SHELL`, unsets
+ *   the `mksh`-specific `ENV` file for non-`sh`/`mksh` shells (such as `zsh` or
+ *   `bash`) so their own startup files/history/completions run natively, and falls
+ *   back to [shellBinary] with a stderr notice if the binary is unavailable.
+ */
+/**
+ * Wrap a root shell launch script so it enters Android init (PID 1)'s mount
+ * namespace via `nsenter -t 1 -m --` when available and permitted (#909).
+ * Probes with a no-op shell before `exec` so missing `nsenter` or SELinux
+ * denial prints a notice and continues cleanly in the current mount namespace.
+ */
+private fun wrapRootLaunchInInitMountNamespace(
+    launchStep: String,
+    shellBinary: String,
+): String {
+    val escapedShell = shellBinary.replace("'", "'\\''")
+    val nsPayload = shSingleQuote(launchStep)
+    val nsNotice = shSingleQuote(
+        "[haven] nsenter -t 1 -m unavailable or denied; continuing in current mount namespace"
+    )
+    return "if command -v nsenter >/dev/null 2>&1 && nsenter -t 1 -m -- '$escapedShell' -c : 2>/dev/null; then " +
+        "exec nsenter -t 1 -m -- '$escapedShell' -c $nsPayload; " +
+        "else echo $nsNotice >&2; $launchStep; fi"
+}
+
+internal fun buildAndroidShellInvocation(
+    defaultHomeDir: String,
+    startAsRoot: Boolean = false,
+    workingDir: String? = null,
+    shellBinary: String = "/system/bin/sh",
+    mkshrcPath: String? = null,
+    customShell: String? = null,
+    customPs1: String? = null,
+    colorPrompt: Boolean = false,
+    useInitMountNamespace: Boolean = false,
+): Pair<String, Array<String>> {
+    val targetDir = workingDir?.trim()?.takeIf { it.isNotEmpty() } ?: defaultHomeDir
+    val escapedDir = targetDir.replace("'", "'\\''")
+    val trimmedCustom = customShell?.trim()?.takeIf { it.isNotEmpty() }
+    val trimmedMkshrc = mkshrcPath?.trim()?.takeIf { it.isNotEmpty() }
+
+    if (trimmedCustom == null && trimmedMkshrc == null) {
+        return if (!startAsRoot) {
+            val plainCmd = "cd '$escapedDir' 2>/dev/null; exec $shellBinary -l"
+            shellBinary to arrayOf(shellBinary, "-c", plainCmd)
+        } else {
+            val escapedShell = shellBinary.replace("'", "'\\''")
+            val baseInnerCmd = "cd '$escapedDir' 2>/dev/null; exec '$escapedShell' -l"
+            val innerCmd = if (useInitMountNamespace) {
+                wrapRootLaunchInInitMountNamespace(baseInnerCmd, shellBinary)
+            } else {
+                baseInnerCmd
+            }
+            val suPayload = innerCmd.replace("'", "'\\''")
+            val rootScript = "if command -v su >/dev/null 2>&1; then exec su -c '$suPayload'; " +
+                "else echo '[haven] su not found on PATH; falling back to unprivileged shell' >&2; " +
+                "cd '$escapedDir' 2>/dev/null; exec $shellBinary -l; fi"
+            shellBinary to arrayOf(shellBinary, "-c", rootScript)
+        }
+    }
+
+    val mkshEnvSetup = if (trimmedMkshrc != null) {
+        val qPath = shSingleQuote(trimmedMkshrc)
+        val fallbackContent = shSingleQuote(buildAndroidMkshrcContent(colorPrompt = colorPrompt, customPs1 = customPs1))
+        "if [ -r $qPath ]; then export ENV=$qPath; " +
+            "elif [ -d /data/local/tmp ]; then " +
+            "printf '%s' $fallbackContent > /data/local/tmp/.haven-mkshrc 2>/dev/null && export ENV=/data/local/tmp/.haven-mkshrc; fi; "
+    } else {
+        ""
+    }
+
+    val escapedFallback = shellBinary.replace("'", "'\\''")
+    val launchStep = if (trimmedCustom == null) {
+        "${mkshEnvSetup}cd '$escapedDir' 2>/dev/null; exec '$escapedFallback' -l"
+    } else {
+        val qCustom = shSingleQuote(trimmedCustom)
+        val customNotice = shSingleQuote("[haven] Custom shell not found: $trimmedCustom; falling back to $shellBinary")
+        val nonMkshPs1 = customPs1?.takeIf { it.isNotEmpty() }
+            ?.let { "export PS1=${shSingleQuote(it)}; " }
+            .orEmpty()
+        "cd '$escapedDir' 2>/dev/null; " +
+            "_haven_sh=\$(command -v $qCustom 2>/dev/null || true); " +
+            "if [ -n \"\$_haven_sh\" ] && [ -x \"\$_haven_sh\" ]; then " +
+            "case \"\${_haven_sh##*/}\" in sh|mksh) $mkshEnvSetup;; *) unset ENV; $nonMkshPs1;; esac; " +
+            "export SHELL=\"\$_haven_sh\"; exec \"\$_haven_sh\" -l; " +
+            "else echo $customNotice >&2; ${mkshEnvSetup}export SHELL='$escapedFallback'; exec '$escapedFallback' -l; fi"
+    }
+
+    return if (!startAsRoot) {
+        shellBinary to arrayOf(shellBinary, "-c", launchStep)
+    } else {
+        val rootInner = if (useInitMountNamespace) {
+            wrapRootLaunchInInitMountNamespace(launchStep, shellBinary)
+        } else {
+            launchStep
+        }
+        val suPayload = rootInner.replace("'", "'\\''")
+        val rootScript = "if command -v su >/dev/null 2>&1; then exec su -c '$suPayload'; " +
+            "else echo '[haven] su not found on PATH; falling back to unprivileged shell' >&2; " +
+            "$launchStep; fi"
+        shellBinary to arrayOf(shellBinary, "-c", rootScript)
+    }
+}
+
 /**
  * Construct `PATH` for native Android local shells (`LocalShellMode.ANDROID_SHELL`, #842).
  * Preserves Android's `init.environ.rc` directories (`System.getenv("PATH")`, e.g.
@@ -141,10 +316,12 @@ class LocalSessionManager @Inject constructor(
     val desktopManager: DesktopManager,
     val systemVmManager: SystemVmManager,
     val guestServiceManager: GuestServiceManager,
+    val guestRecipeRepository: sh.haven.core.local.proot.GuestRecipeRepository,
     val audioBridge: AudioBridge,
     private val preferences: UserPreferencesRepository,
     private val connectionLog: ConnectionLogRepository,
     private val shizukuPtyClient: ShizukuPtyClient,
+    private val notifyBridge: sh.haven.core.local.guestnotify.GuestNotifyBridge,
 ) {
 
     /**
@@ -168,6 +345,10 @@ class LocalSessionManager @Inject constructor(
     @Volatile
     private var terminalLocale: String = UserPreferencesRepository.DEFAULT_TERMINAL_LOCALE
 
+    /** Opt-in: enter PID 1's mount namespace inside rooted Android Shell sessions (#909). */
+    @Volatile
+    private var rootShellInitMountNamespace: Boolean = false
+
     private val prefScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
@@ -176,6 +357,25 @@ class LocalSessionManager @Inject constructor(
         }
         prefScope.launch {
             preferences.terminalLocale.collect { terminalLocale = it }
+        }
+        prefScope.launch {
+            preferences.rootShellInitMountNamespace.collect { rootShellInitMountNamespace = it }
+        }
+    }
+
+    /**
+     * Auto-start the guest notification bridge (#851) when a local session
+     * opens and the master opt-in is enabled, so `haven-notify` "just works"
+     * without an explicit MCP attach. Stages the helper (re-copy idiom) and
+     * binds the abstract socket; both are idempotent. The bridge is cheap (no
+     * hardware engine), so it simply runs while started; detach/pref-off stops
+     * it. Async on [prefScope] so session start is never blocked on DataStore.
+     */
+    private fun maybeStartNotifyBridge() {
+        prefScope.launch {
+            if (!preferences.notifyGuestExposureEnabled.first()) return@launch
+            prootManager.stageHavenNotifyArtifacts()
+            runCatching { notifyBridge.start() }
         }
     }
 
@@ -189,6 +389,11 @@ class LocalSessionManager @Inject constructor(
         val localShellMode: ConnectionProfile.LocalShellMode =
             if (useAndroidShell) ConnectionProfile.LocalShellMode.ANDROID_SHELL
             else ConnectionProfile.LocalShellMode.PROOT,
+        val localShellRoot: Boolean = false,
+        val localWorkingDir: String? = null,
+        val localColorPrompt: Boolean = false,
+        val localCustomPs1: String? = null,
+        val localShellCommand: String? = null,
         /** Distro to open the proot shell in; null = the active distro. */
         val prootDistroId: String? = null,
         /**
@@ -224,6 +429,11 @@ class LocalSessionManager @Inject constructor(
         localShellMode: ConnectionProfile.LocalShellMode =
             if (useAndroidShell) ConnectionProfile.LocalShellMode.ANDROID_SHELL
             else ConnectionProfile.LocalShellMode.PROOT,
+        localShellRoot: Boolean = false,
+        localWorkingDir: String? = null,
+        localColorPrompt: Boolean = false,
+        localCustomPs1: String? = null,
+        localShellCommand: String? = null,
     ): String {
         // Reap any superseded dead shells for this profile before minting a
         // fresh one. A local shell never reconnects, so a DISCONNECTED entry is
@@ -242,6 +452,11 @@ class LocalSessionManager @Inject constructor(
                 status = SessionState.Status.CONNECTING,
                 useAndroidShell = localShellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
                 localShellMode = localShellMode,
+                localShellRoot = localShellRoot,
+                localWorkingDir = localWorkingDir,
+                localColorPrompt = localColorPrompt,
+                localCustomPs1 = localCustomPs1,
+                localShellCommand = localShellCommand,
                 prootDistroId = prootDistroId,
                 desktopEnv = desktopEnv,
             ))
@@ -341,6 +556,11 @@ class LocalSessionManager @Inject constructor(
         useAndroidShell: Boolean = false,
         plain: Boolean = false,
         distroId: String? = null,
+        startAsRoot: Boolean = false,
+        workingDir: String? = null,
+        colorPrompt: Boolean = false,
+        customPs1: String? = null,
+        customShell: String? = null,
     ): Triple<String, Array<String>, Array<String>> {
         val prootBinary = prootManager.prootBinary
         // A LOCAL profile may pin a specific distro; otherwise follow the
@@ -526,22 +746,43 @@ class LocalSessionManager @Inject constructor(
             )
             Triple(cmd, args, env)
         } else {
-            // Fallback: plain Android shell
-            val cmd = "/system/bin/sh"
-            // The PTY inherits the app process cwd ("/"), which an unprivileged
-            // app can't list — users landed somewhere `ls` failed until they cd'd
-            // (#270). Start the login shell in HOME (app-private, readable) instead.
+            // Fallback / explicit Android shell (#270, #894, #896, #897)
             val home = context.filesDir.absolutePath
-            val args = arrayOf(cmd, "-c", "cd '$home' 2>/dev/null; exec /system/bin/sh -l")
-            val env = arrayOf(
-                "HOME=${context.filesDir.absolutePath}",
-                "TERM=xterm-256color",
-                "LANG=$terminalLocale",
-                "LC_ALL=$terminalLocale",
-                "PATH=${buildAndroidShellPath()}",
-                "SHELL=/system/bin/sh",
-                "TMPDIR=${context.cacheDir.absolutePath}",
+            val effectiveColorPrompt = useAndroidShell && colorPrompt
+            val effectiveCustomPs1 = if (useAndroidShell) customPs1 else null
+            val effectiveCustomShell = if (useAndroidShell) customShell else null
+            val mkshrcContent = buildAndroidMkshrcContent(
+                colorPrompt = effectiveColorPrompt,
+                customPs1 = effectiveCustomPs1,
             )
+            val hashSuffix = Integer.toUnsignedString(mkshrcContent.hashCode(), 16)
+            val mkshrcFile = java.io.File(context.cacheDir, ".haven-mkshrc-$hashSuffix.sh")
+            val stagedMkshrcPath = runCatching {
+                context.cacheDir.mkdirs()
+                mkshrcFile.writeText(mkshrcContent)
+                mkshrcFile.setReadable(true, false)
+                mkshrcFile.absolutePath
+            }.getOrNull()
+            val (cmd, args) = buildAndroidShellInvocation(
+                defaultHomeDir = home,
+                startAsRoot = useAndroidShell && startAsRoot,
+                workingDir = if (useAndroidShell) workingDir else null,
+                mkshrcPath = stagedMkshrcPath,
+                customShell = effectiveCustomShell,
+                customPs1 = effectiveCustomPs1,
+                colorPrompt = effectiveColorPrompt,
+                useInitMountNamespace = useAndroidShell && startAsRoot && rootShellInitMountNamespace,
+            )
+            val env = buildList {
+                add("HOME=$home")
+                add("TERM=xterm-256color")
+                add("LANG=$terminalLocale")
+                add("LC_ALL=$terminalLocale")
+                add("PATH=${buildAndroidShellPath()}")
+                add("SHELL=/system/bin/sh")
+                add("TMPDIR=${context.cacheDir.absolutePath}")
+                if (stagedMkshrcPath != null) add("ENV=$stagedMkshrcPath")
+            }.toTypedArray()
             Triple(cmd, args, env)
         }
     }
@@ -584,6 +825,8 @@ class LocalSessionManager @Inject constructor(
             if (session.status != SessionState.Status.CONNECTED) return null
             if (session.localSession != null) return null
 
+            maybeStartNotifyBridge()
+
         val isShizuku = session.localShellMode == ConnectionProfile.LocalShellMode.SHIZUKU
         val (cmd, args, baseEnv) = if (isShizuku) {
             val (shCmd, shArgs) = shizukuPtyClient.buildShellCommand()
@@ -593,6 +836,11 @@ class LocalSessionManager @Inject constructor(
                 useAndroidShell = session.localShellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
                 plain = plain,
                 distroId = session.prootDistroId,
+                startAsRoot = session.localShellRoot,
+                workingDir = session.localWorkingDir,
+                colorPrompt = session.localColorPrompt,
+                customPs1 = session.localCustomPs1,
+                customShell = session.localShellCommand,
             )
         }
         // Join a running desktop session (#285): override DISPLAY / WAYLAND_DISPLAY

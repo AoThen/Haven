@@ -146,6 +146,10 @@
     <string name="app_agent_allow_for_minutes">%1$d 分間許可</string>
     <string name="app_agent_pair">ペアリング</string>
     <string name="app_agent_block_client">ブロック</string>
+    <string name="app_agent_egress_title">インターネットへの送信を許可しますか？</string>
+    <string name="app_agent_egress_scheme">スキーム: %1$s</string>
+    <string name="app_agent_egress_allow_once">一度だけ許可</string>
+    <string name="app_agent_egress_allow_session">セッション中許可</string>
     <string name="app_present_app_missing_details">アプリウィンドウの接続情報がありません。</string>
     <string name="app_present_dismiss">閉じる</string>
     <string name="app_present_image_shared_cd">エージェントが共有した画像</string>
@@ -400,4 +404,24 @@
     <string name="app_desktop_engine_description">ネイティブ arm64 のシェルとデスクトップで使用するエンジン。QEMU エミュレーション、低番号ポートの再マッピング、または直接通信の遮断が有効な場合は自動的に PRoot へ切り替わります。</string>
     <string name="app_desktop_engine_proot">PRoot（既定）</string>
     <string name="app_desktop_engine_chroot_ng">chroot-ng（seccomp, arm64）</string>
+    <string name="app_recipe_import_button">レシピをインポート…</string>
+    <string name="app_recipe_import_title">ゲスト用レシピのインポート</string>
+    <string name="app_recipe_import_description">HTTPS URL または JSON ファイルからレシピマニフェストを読み込みます。追加する前に生成されたシェルコマンドを確認してください。</string>
+    <string name="app_recipe_import_url_label">マニフェストの HTTPS URL（任意）</string>
+    <string name="app_recipe_import_sha256_label">期待する SHA-256（任意・64桁16進）</string>
+    <string name="app_recipe_import_json_label">またはレシピ JSON を貼り付け</string>
+    <string name="app_recipe_import_load_file">.json ファイルを読み込む</string>
+    <string name="app_recipe_import_review">スクリプトを確認</string>
+    <string name="app_recipe_import_confirm">レシピを追加</string>
+    <string name="widget_connections_title">Haven</string>
+    <string name="widget_connections_description">保存した SSH・デスクトップ・ストレージ接続をすばやく起動します。</string>
+    <string name="widget_connections_empty">保存された接続はありません</string>
+    <string name="widget_connections_filter_action">絞り込み</string>
+    <string name="widget_config_title">接続ウィジェットの設定</string>
+    <string name="widget_config_group_heading">表示する接続</string>
+    <string name="widget_config_all_connections">すべての接続</string>
+    <string name="widget_config_sort_heading">並び順</string>
+    <string name="widget_config_sort_saved">保存順</string>
+    <string name="widget_config_sort_recent">最近の接続を優先</string>
+    <string name="widget_config_save">保存</string>
 </resources>

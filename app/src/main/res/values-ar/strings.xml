@@ -146,6 +146,10 @@
     <string name="app_agent_allow_for_minutes">سماح لمدة %1$d د</string>
     <string name="app_agent_pair">إقران</string>
     <string name="app_agent_block_client">حظر</string>
+    <string name="app_agent_egress_title">هل تسمح بالاتصال بالإنترنت؟</string>
+    <string name="app_agent_egress_scheme">النظام: %1$s</string>
+    <string name="app_agent_egress_allow_once">السماح مرة واحدة</string>
+    <string name="app_agent_egress_allow_session">السماح للجلسة</string>
     <string name="app_present_app_missing_details">نافذة التطبيق تفتقر إلى تفاصيل الاتصال.</string>
     <string name="app_present_dismiss">إغلاق</string>
     <string name="app_present_image_shared_cd">صورة مشاركة من الوكيل</string>
@@ -420,4 +424,24 @@
     <string name="app_desktop_engine_description">المحرك المستخدم لأصداف وسطح مكتب arm64 الأصليين. يعود تلقائياً إلى PRoot عند تفعيل محاكاة QEMU أو إعادة توجيه المنافذ المنخفضة أو حظر الاتصالات المباشرة.</string>
     <string name="app_desktop_engine_proot">PRoot (افتراضي)</string>
     <string name="app_desktop_engine_chroot_ng">chroot-ng (seccomp، arm64)</string>
+    <string name="app_recipe_import_button">استيراد وصفة…</string>
+    <string name="app_recipe_import_title">استيراد وصفة ضيف</string>
+    <string name="app_recipe_import_description">حمّل بيان وصفة من رابط HTTPS أو ملف JSON. راجع أوامر الصدفة المُنشأة قبل الإضافة.</string>
+    <string name="app_recipe_import_url_label">رابط HTTPS للبيان (اختياري)</string>
+    <string name="app_recipe_import_sha256_label">بصمة SHA-256 المتوقعة (اختياري، 64 خانة ست عشرية)</string>
+    <string name="app_recipe_import_json_label">أو الصق JSON الخاص بالوصفة</string>
+    <string name="app_recipe_import_load_file">تحميل ملف .json</string>
+    <string name="app_recipe_import_review">مراجعة النصوص البرمجية</string>
+    <string name="app_recipe_import_confirm">إضافة الوصفات</string>
+    <string name="widget_connections_title">Haven</string>
+    <string name="widget_connections_description">تشغيل سريع لاتصالات SSH وسطح المكتب والتخزين المحفوظة.</string>
+    <string name="widget_connections_empty">لا توجد اتصالات محفوظة</string>
+    <string name="widget_connections_filter_action">تصفية</string>
+    <string name="widget_config_title">ضبط أداة الاتصالات</string>
+    <string name="widget_config_group_heading">عرض الاتصالات من</string>
+    <string name="widget_config_all_connections">كل الاتصالات</string>
+    <string name="widget_config_sort_heading">ترتيب الفرز</string>
+    <string name="widget_config_sort_saved">الترتيب المحفوظ</string>
+    <string name="widget_config_sort_recent">المتصل بها مؤخرًا أولاً</string>
+    <string name="widget_config_save">حفظ</string>
 </resources>
