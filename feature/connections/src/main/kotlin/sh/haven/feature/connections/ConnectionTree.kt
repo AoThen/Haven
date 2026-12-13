@@ -11,12 +11,24 @@ import sh.haven.core.data.db.entities.ConnectionProfile
  * Null when the connection is top-level, including when the profile it points
  * at is not in [knownIds] (deleted, or filtered out of the list).
  */
-internal fun dependentParentId(profile: ConnectionProfile, knownIds: Set<String>): String? {
+internal fun dependentParentId(
+    profile: ConnectionProfile,
+    knownIds: Set<String>,
+    tlsOwnersByTunnelId: Map<String, String> = emptyMap(),
+): String? {
+    val tlsCarrierId = if (!profile.isTls) {
+        profile.tunnelConfigId?.let { tlsOwnersByTunnelId[it] }
+    } else {
+        null
+    }
     val parentId = profile.jumpProfileId
         ?: profile.vncSshProfileId?.takeIf { profile.vncSshForward }
         ?: profile.rdpSshProfileId
+        ?: profile.spiceSshProfileId?.takeIf { profile.spiceSshForward }
+        ?: profile.glkvmSshProfileId?.takeIf { profile.glkvmSshForward }
         ?: profile.smbSshProfileId?.takeIf { profile.smbSshForward }
-    return parentId?.takeIf { it in knownIds }
+        ?: tlsCarrierId
+    return parentId?.takeIf { it in knownIds && it != profile.id }
 }
 
 /**
@@ -28,8 +40,11 @@ internal fun groupDependents(
     connections: List<ConnectionProfile>,
 ): Map<String, List<ConnectionProfile>> {
     val knownIds = connections.mapTo(HashSet()) { it.id }
+    val tlsOwners = connections
+        .filter { it.isTls && !it.tunnelConfigId.isNullOrBlank() }
+        .associate { it.tunnelConfigId!! to it.id }
     return connections
-        .mapNotNull { profile -> dependentParentId(profile, knownIds)?.let { it to profile } }
+        .mapNotNull { profile -> dependentParentId(profile, knownIds, tlsOwners)?.let { it to profile } }
         .groupBy({ it.first }, { it.second })
 }
 
@@ -102,9 +117,12 @@ internal fun sortOrderAfterSiblings(
 ): Int? {
     val others = all.filter { it.id != profile.id }
     val knownIds = others.mapTo(HashSet()) { it.id }
-    val parentId = dependentParentId(profile, knownIds) ?: return null
-    if (existing != null && dependentParentId(existing, knownIds) == parentId) return null
-    val siblings = others.filter { dependentParentId(it, knownIds) == parentId }
+    val tlsOwners = others
+        .filter { it.isTls && !it.tunnelConfigId.isNullOrBlank() }
+        .associate { it.tunnelConfigId!! to it.id }
+    val parentId = dependentParentId(profile, knownIds, tlsOwners) ?: return null
+    if (existing != null && dependentParentId(existing, knownIds, tlsOwners) == parentId) return null
+    val siblings = others.filter { dependentParentId(it, knownIds, tlsOwners) == parentId }
     return (siblings.maxOfOrNull { it.sortOrder } ?: -1) + 1
 }
 
@@ -123,3 +141,90 @@ internal fun matchesConnectionFilter(profile: ConnectionProfile, text: String): 
         // that is already saved finds it instead of only offering to dial.
         "${profile.username}@${profile.host}:${profile.port}".lowercase().contains(query)
 }
+
+/**
+ * Whether [rootId] or any dependent nested beneath it (at any depth) matches
+ * the list's search filter [text].
+ */
+internal fun subtreeMatchesFilter(
+    rootId: String,
+    profileMap: Map<String, ConnectionProfile>,
+    childrenOf: (String) -> List<String>,
+    text: String,
+): Boolean {
+    if (text.isBlank()) return false
+    return subtreeIds(rootId, childrenOf).any { id ->
+        profileMap[id]?.let { matchesConnectionFilter(it, text) } == true
+    }
+}
+
+/** One dependent row emitted by [visibleDependentsUnder] in list order. */
+internal data class DependentEntry(
+    val profile: ConnectionProfile,
+    val parentId: String,
+    val indent: Int,
+    val isLastAtLevel: Boolean,
+)
+
+/**
+ * Total number of dependent descendants beneath [rootId] (excluding [rootId]
+ * itself), guarded against cycles in parent links (#116).
+ */
+internal fun dependentDescendantCount(
+    rootId: String,
+    childrenOf: (String) -> List<String>,
+): Int = (subtreeIds(rootId, childrenOf).size - 1).coerceAtLeast(0)
+
+/**
+ * Depth-first list of dependent rows to render beneath [rootId] (#925).
+ *
+ * Parents listed in [collapsedParentIds] hide their subtrees during normal
+ * browsing so long jump-host lists stay compact and draggable; when
+ * [isFiltering] is true, collapsed subtrees expand automatically so matching
+ * sub-connections remain visible.
+ */
+internal fun visibleDependentsUnder(
+    rootId: String,
+    collapsedParentIds: Set<String>,
+    isFiltering: Boolean,
+    childrenOf: (String) -> List<ConnectionProfile>,
+): List<DependentEntry> {
+    if (!isFiltering && rootId in collapsedParentIds) return emptyList()
+    val out = mutableListOf<DependentEntry>()
+    val visited = HashSet<String>().apply { add(rootId) }
+    val stack = ArrayDeque<DependentEntry>()
+    val topKids = childrenOf(rootId)
+    for (i in topKids.indices.reversed()) {
+        stack.addFirst(
+            DependentEntry(
+                profile = topKids[i],
+                parentId = rootId,
+                indent = 1,
+                isLastAtLevel = i == topKids.lastIndex,
+            ),
+        )
+    }
+    while (stack.isNotEmpty()) {
+        val row = stack.removeFirst()
+        val dep = row.profile
+        if (!visited.add(dep.id)) continue
+        out += row
+        if (!isFiltering && dep.id in collapsedParentIds) continue
+        val grandKids = childrenOf(dep.id)
+        for (i in grandKids.indices.reversed()) {
+            stack.addFirst(
+                DependentEntry(
+                    profile = grandKids[i],
+                    parentId = dep.id,
+                    indent = row.indent + 1,
+                    isLastAtLevel = i == grandKids.lastIndex,
+                ),
+            )
+        }
+    }
+    return out
+}
+
+/** Flip [id]'s membership in a collapsed-IDs set (#925). */
+internal fun toggleCollapsedId(current: Set<String>, id: String): Set<String> =
+    if (id in current) current - id else current + id

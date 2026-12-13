@@ -153,6 +153,12 @@ sealed class DesktopTab {
 
         /** #607: [frame] reuses one bitmap per surface size; draw scopes observe [frameSeq]. */
         val frameSeq: StateFlow<Long> get() = session.frameSeq
+
+        /** #608: true when SPICE server uses `SPICE_MOUSE_MODE_SERVER` (relative PS/2 deltas only). */
+        val serverMouseMode: StateFlow<Boolean> get() = session.serverMouseMode
+
+        /** #607: active preferred still-image compression mode for this SPICE session. */
+        val preferredCompression: StateFlow<sh.haven.spice.SpiceCompression> get() = session.preferredCompression
     }
 
     data class Glkvm(

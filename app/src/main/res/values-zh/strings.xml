@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">支持</string>
     <string name="common_unlock">解锁</string>
+    <string name="share_intake_saved_one">已保存到下载内容：%1$s</string>
+    <string name="share_intake_saved_many">已将 %1$d 个文件保存到下载内容</string>
+    <string name="share_intake_partial">已将 %1$d/%2$d 个文件保存到下载内容</string>
+    <string name="share_intake_failed">无法将共享文件保存到下载内容</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">保持连接？</string>
@@ -87,10 +91,10 @@
     <string name="app_desktop_delete_distro_confirm_title">删除 %1$s？</string>
     <string name="app_desktop_delete_distro_confirm_body">这会删除 rootfs 并回收其占用的磁盘空间。你在此发行版中安装的软件包和文件都将丢失。下次打开时会重新初始化。</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d MB)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — 模拟运行，较慢  (~%3$d MB)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s（模拟运行：较慢、更耗电，~%3$d MB）</string>
     <string name="app_desktop_add_distro_confirm_title">下载 %1$s？</string>
     <string name="app_desktop_add_distro_confirm_body">这将下载并解压 rootfs，约 %1$d MB。在慢速连接上可能需要一段时间。</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">这将下载并解压用于模拟运行的 %1$s rootfs，约 %2$d MB。在慢速连接上可能需要一段时间。</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">这将下载并解压用于 QEMU 模拟运行的 %1$s rootfs，约 %2$d MB。模拟运行的发行版速度较慢，且比原生发行版消耗更多 CPU 和电量。在慢速连接上可能需要一段时间。</string>
     <string name="app_desktop_usb_drive_picker_title">打开哪个 USB 驱动器？</string>
     <string name="app_desktop_usb_route_title">如何打开 %1$s？</string>
     <string name="app_desktop_usb_route_body">Android 已将该驱动器挂载为“%1$s”。可直接浏览（更快），或在小型 Linux 虚拟机中打开——启动较慢，但能读取 Android 无法识别的文件系统，如 ext4/GPT 分区和 LUKS。</string>
@@ -223,6 +227,11 @@
     <string name="app_system_vm_import_gpu">GPU 加速</string>
     <string name="app_system_vm_import_uefi">UEFI 固件 (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">本地回环 TCP 端口转发</string>
+    <string name="app_system_vm_import_ports_hint">可选的 127.0.0.1 host:guest 映射（例如用于 SSH 或 ADB 的 2222:22, 5555:5555；宿主机端口 1024–65535）。</string>
+    <string name="app_system_vm_edit_ports_cd">%1$s 的端口转发</string>
+    <string name="app_system_vm_edit_ports_title">端口转发 · %1$s</string>
+    <string name="app_system_vm_running_with_ports">运行中 · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">UML 客机桌面</string>
@@ -424,4 +433,59 @@
     <string name="widget_config_sort_saved">已保存顺序</string>
     <string name="widget_config_sort_recent">最近连接优先</string>
     <string name="widget_config_save">保存</string>
+    <string name="agent_sign_title">允许使用 SSH 密钥？</string>
+    <string name="agent_sign_from">来自：%1$s</string>
+    <string name="agent_sign_key">密钥：%1$s</string>
+    <string name="agent_sign_explain">此连接上的某个程序请求您转发的代理使用此密钥签名。</string>
+    <string name="agent_sign_allow">允许</string>
+    <string name="agent_sign_deny">拒绝</string>
+    <string name="agent_sign_prompt_subtitle">%1$s，密钥 %2$s</string>
+    <string name="agent_sign_channel_name">SSH 密钥使用请求</string>
+    <string name="agent_sign_channel_desc">在转发的 SSH 代理密钥签名前询问。如果在设置中选择的等待时间内未回答，则拒绝。</string>
+    <string name="agent_sign_notif_title">SSH 密钥使用：%1$s</string>
+    <string name="agent_sign_notif_tap">密钥 %1$s 请求签名。允许吗？</string>
+    <string name="agent_sign_notif_verify">密钥 %1$s 请求签名。点按以在 Haven 中验证。</string>
+    <string name="agent_sign_notif_timeout">如果您未回答，将在 %1$d 秒后自动拒绝。</string>
+    <string name="agent_sign_notif_public_title">SSH 密钥使用请求</string>
+    <string name="agent_sign_notif_public_text">解锁以回答。</string>
+    <string name="agent_sign_purpose_login">用途：以 %1$s 身份登录</string>
+    <string name="agent_sign_purpose_sshsig">用途：签名数据（标签 %1$s）</string>
+    <string name="agent_sign_purpose_unknown">用途：无法识别</string>
+    <string name="app_desktop_spice_compression_cd">SPICE 图像压缩</string>
+    <string name="app_desktop_spice_compression_auto">自动（服务器默认）</string>
+    <string name="app_desktop_spice_compression_off">关闭（不压缩）</string>
+    <string name="app_desktop_pull_oci_image">拉取 OCI / Docker 镜像…</string>
+    <string name="app_desktop_oci_dialog_title">拉取 OCI / Docker 镜像</string>
+    <string name="app_desktop_oci_description">无需容器守护进程，直接从 Docker Hub、GHCR、Quay 或其他 OCI v2 镜像仓库下载公开镜像并将各层解压为客户机 rootfs。</string>
+    <string name="app_desktop_oci_ref_hint">镜像引用（例如 ubuntu:24.04 或 ghcr.io/owner/app:tag）</string>
+    <string name="app_desktop_oci_arch">架构</string>
+    <string name="app_desktop_oci_auto">自动</string>
+    <string name="app_desktop_oci_confirm">拉取</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d MB</string>
+    <string name="app_recipe_catalog_button">浏览目录…</string>
+    <string name="app_recipe_catalog_title">访客配方目录</string>
+    <string name="app_recipe_catalog_description">从目录 URL 浏览应用窗口和服务配方。添加前可先检查生成的访客 Shell 脚本。</string>
+    <string name="app_recipe_catalog_url_label">目录 HTTPS URL</string>
+    <string name="app_recipe_catalog_reload">加载</string>
+    <string name="app_recipe_catalog_reset_url">重置 URL</string>
+    <string name="app_recipe_catalog_search_label">筛选配方</string>
+    <string name="app_recipe_catalog_compatible_only">与当前发行版兼容</string>
+    <string name="app_recipe_catalog_inspect_script">脚本</string>
+    <string name="app_recipe_catalog_already_added">已添加</string>
+    <string name="app_recipe_catalog_empty">此目录中没有匹配的配方。</string>
+    <string name="app_recipe_catalog_add_selected">添加所选 (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">应用窗口 (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">访客服务 (%1$d)</string>
+    <string name="app_recipe_catalog_back">返回</string>
+    <string name="app_item_pin">置顶</string>
+    <string name="app_item_unpin">取消置顶</string>
+    <string name="app_item_lock">防删锁定</string>
+    <string name="app_item_unlock">解除锁定</string>
+    <string name="app_item_pinned_cd">已置顶</string>
+    <string name="app_item_locked_cd">已锁定</string>
+    <string name="app_item_auth_unlock_title">解除防删锁定</string>
+    <string name="app_item_auth_delete_title">删除已锁定项</string>
+    <string name="app_item_auth_subtitle">请验证身份以操作 %1$s</string>
+    <string name="app_system_vm_delete_confirm_title">删除 %1$s？</string>
+    <string name="app_system_vm_delete_confirm_body">将从设备存储中永久删除该虚拟机磁盘镜像。</string>
 </resources>

@@ -41,8 +41,8 @@ Tools are grouped into sections by what they touch, and each tool is collapsed �
 expand one for its description and arguments. The tag after each name is its
 consent level:
 
-- **asks every call** — side-effectful or sensitive; a consent sheet describing the specific action on every call (85 tools).
-- **asks once per session** — reversible actions and screen-reading; prompts the first time each session, then proceeds (73 tools).
+- **asks every call** — side-effectful or sensitive; a consent sheet describing the specific action on every call (87 tools).
+- **asks once per session** — reversible actions and screen-reading; prompts the first time each session, then proceeds (76 tools).
 - **no per-call prompt** — read-only queries and tap-equivalent UI actions; still behind the endpoint being enabled and the client paired (99 tools).
 
 ## Sections
@@ -54,7 +54,7 @@ consent level:
 - [**Files, media & clipboard**](#sec-files) — 23 tools
 - [**Cloud storage (rclone)**](#sec-rclone) — 15 tools
 - [**Email**](#sec-email) — 15 tools
-- [**Linux guest (proot) & desktops**](#sec-linux) — 59 tools
+- [**Linux guest (proot) & desktops**](#sec-linux) — 64 tools
 - [**Networking — tunnels, port forwarding & egress**](#sec-networking) — 16 tools
 - [**Desktop terminal peering (Mutiny)**](#sec-mutiny) — 6 tools
 - [**USB & host-device brokers**](#sec-usb) — 21 tools
@@ -255,6 +255,7 @@ Create a saved connection profile. Supports connectionType=SSH, SMB, VNC, RDP, S
 - `rdpDomain` (string) — AD domain (RDP). Optional.
 - `rdpPassword` (string) — Windows password (RDP).
 - `rdpPort` (integer) — RDP only: TCP port (default 3389). Overrides the generic `port`.
+- `rdpUseNla` (boolean) — RDP only: negotiate Network Level Authentication / CredSSP (default true). Set false for SSL/TLS-only servers such as KRDP with PAM system-user login.
 - `rdpUsername` (string) — Windows username (RDP). Required when connectionType=RDP.
 - `remoteCommand` (string) — SSH only (#436): run this command via an SSH exec request instead of opening a login shell — it executes before shell startup files, so e.g. 'tmux new -A -s work' attaches to/creates that named session without racing a .bashrc auto-tmux hook. Omit for the normal interactive shell.
 - `requestPty` (boolean) — SSH only (#436): allocate a PTY for remoteCommand. Default true (tmux and other interactive programs need one); ignored when remoteCommand is omitted.
@@ -265,6 +266,7 @@ Create a saved connection profile. Supports connectionType=SSH, SMB, VNC, RDP, S
 - `serverAliveIntervalSeconds` (integer) — SSH only (#895): keepalive interval in seconds (`ServerAliveInterval`). 0 disables keepalives; omit to keep Haven's 15-second default.
 - `smbDomain` (string) — AD/workgroup domain (SMB). Optional.
 - `smbShare` (string) — Share name (SMB). Required when connectionType=SMB.
+- `spiceCompression` (string) — SPICE only (#607): preferred still-image compression codec — "AUTO" (default), "LZ4", "AUTO_LZ", "AUTO_GLZ", "QUIC", "GLZ", "LZ", or "OFF".
 - `spicePassword` (string) — SPICE only: ticket/password (stored). Optional — omit for an unticketed server.
 - `spicePort` (integer) — SPICE only: TCP port (default 5900). Overrides the generic `port`.
 - `spiceSshForward` (boolean) — SPICE only: tunnel through a saved SSH profile (set spiceSshProfileId). The SPICE target is reached at 127.0.0.1:<port> from the SSH server. Default false.
@@ -401,11 +403,13 @@ Edit fields on an existing connection profile (load → change → save). Pass p
 - `protocol` (string) — OPENAI only: wire protocol — OPENAI (default), OLLAMA, ANTHROPIC, or GEMINI. Empty string clears (back to OPENAI).
 - `rdpSshForward` (boolean) — RDP only: tunnel through a saved SSH profile (set rdpSshProfileId).
 - `rdpSshProfileId` (string) — RDP only: SSH profile id to tunnel through. Empty string clears.
+- `rdpUseNla` (boolean) — RDP only: enable or disable Network Level Authentication / CredSSP.
 - `remoteCommand` (string) — SSH only (#436): run this command via an SSH exec request instead of a login shell (e.g. 'tmux new -A -s work'). Empty string clears (back to the normal shell).
 - `requestPty` (boolean) — SSH only (#436): allocate a PTY for remoteCommand (tmux needs one). Ignored when remoteCommand is empty.
 - `serverAliveIntervalSeconds` (integer) — SSH only (#895): keepalive interval in seconds (`ServerAliveInterval`). 0 disables keepalives; -1 clears any override back to Haven's 15-second default.
 - `smbSshForward` (boolean) — SMB only: tunnel through a saved SSH profile (set smbSshProfileId).
 - `smbSshProfileId` (string) — SMB only: SSH profile id to tunnel through. Empty string clears.
+- `spiceCompression` (string) — SPICE only (#607): preferred still-image compression codec — "AUTO", "LZ4", "AUTO_LZ", "AUTO_GLZ", "QUIC", "GLZ", "LZ", or "OFF". Empty string resets to "AUTO".
 - `spiceSshForward` (boolean) — SPICE only: tunnel through a saved SSH profile (set spiceSshProfileId).
 - `spiceSshProfileId` (string) — SPICE only: SSH profile id to tunnel through. Empty string clears.
 - `sshOptions` (string) — SSH only: replace the profile's ssh_config-style option lines (e.g. 'HavenSshEngine sshlib' opts this profile into the EXPERIMENTAL sshlib engine for the whole connection — terminal, exec, SFTP and tunnels; it refuses jump/proxy, FIDO2, OpenSSH certs and MFA chains). Empty string clears. Ignored on non-SSH profiles (USB-serial packs its line format here).
@@ -1304,7 +1308,7 @@ Send a plain-text email from a connected EMAIL profile. Pass profileId (from lis
 
 <a id="sec-linux"></a>
 
-## Linux guest (proot) & desktops (59)
+## Linux guest (proot) & desktops (64)
 
 The on-device Linux distros, their desktop environments and windows, guest services, the audio bridge, and guest-file access.
 
@@ -1312,6 +1316,38 @@ The on-device Linux distros, their desktop environments and windows, guest servi
 <summary><code>attach_notify_to_guest</code> · asks once per session</summary>
 
 Let Linux guest programs post Android notifications: binds the abstract-namespace socket \0haven-notify and stages the `haven-notify` helper into the guest. A guest command `haven-notify "Title" "Body"` (needs socat) then posts a notification on the dedicated 'guest.notifications' channel and prints a one-line JSON ack ({"ok":true,"id":N} or {"ok":false,"error":...}) so a failed delivery is visible. Works in a bare PRoot terminal — no D-Bus or desktop notification daemon. The socket is abstract-namespace, reachable only by processes sharing Haven's network namespace (the guest), not co-resident apps. A token-bucket rate limiter (~1/s, burst 5) caps spam; notifications carry no tap intent (guest-supplied content is not given a launch intent). Requires the master opt-in first: Settings → "Guest notifications" (or the notify_guest_exposure_enabled preference) — once enabled, any guest process can inject content into the notification shade, so the switch is deliberate. The bridge also auto-starts on local session start when enabled; this verb is idempotent and returns bridge status. POST_NOTIFICATIONS must be granted to Haven or posts fail with an ack error.
+
+</details>
+
+<details markdown="1">
+<summary><code>browse_guest_recipe_catalog</code> · asks once per session</summary>
+
+Fetch and filter the remote GuestRecipeManifest catalog (`schemaVersion: 1`, defaulting to Haven's published catalog or the user's configured catalog URL, #891). Read-only: shows compatibility with the active distro, whether each entry is already imported, and optional generated guest shell script previews. Use `import_guest_recipes` with `useCatalog:true` and `ids:[...]` to add chosen entries.
+
+- `compatibleOnly` (boolean) — Only include entries compatible with the active distro's package family, architecture, and `/etc/os-release` rules. Default false.
+- `includeScripts` (boolean) — Include the generated guest shell script preview (`scriptPreview`) for each returned entry. Default false.
+- `query` (string) — Optional case-insensitive filter across id, label, and description.
+- `sha256` (string) — Optional 64-char hex SHA-256 pin verified against the fetched catalog bytes.
+- `url` (string) — Optional HTTPS catalog manifest URL override; defaults to the configured catalog URL.
+
+</details>
+
+<details markdown="1">
+<summary><code>build_oci_distro</code> · asks once per session</summary>
+
+Build a local `Dockerfile` (single-stage or multi-stage `FROM ... AS builder` + `COPY --from=builder`, honouring `.dockerignore`) into a Haven PRoot / `chroot-ng` guest rootfs (`proot/rootfs/<id>`) without a container daemon or user namespaces (#863). Resolves `FROM` against prior stages, already-installed local Haven distros/tags, or remote OCI v2 registries; applies `COPY`/`ADD` (including `.tar`/`.tar.gz`/`.tar.xz` extraction and URL fetches); executes `RUN` steps inside the staging rootfs; and persists `ENV`/`WORKDIR`/`USER`/`EXPOSE`/`ENTRYPOINT`/`CMD` into `.haven-oci.json` and `/etc/profile.d/haven-oci-env.sh`. Set `inGuest:true` when `contextPath` is a path inside a guest distro (such as `/root/my-app` or `/sdcard/proj`). Long-running: returns `{ jobId, status: "running" }`; poll by calling again with `jobId`.
+
+- `buildArgs` (object) — Optional KEY: VALUE map of Dockerfile ARG overrides.
+- `contextPath` (string) — Build context directory path (Android host path by default, or guest path inside `guestDistroId` when `inGuest=true`). Required unless polling via `jobId`.
+- `dockerfile` (string) — Optional Dockerfile path (relative to `contextPath`, or absolute). Defaults to `Dockerfile`.
+- `guestDistroId` (string) — Guest distro ID whose rootfs/binds resolve `contextPath` when `inGuest=true`. Defaults to the active distro.
+- `id` (string) — Optional target Haven distro slug (`[a-z0-9][a-z0-9._-]*`). Defaults to `oci-<name>-<tag>`.
+- `inGuest` (boolean) — Resolve `contextPath` and `dockerfile` inside `guestDistroId` (or the active distro) via guest mount translation. Default false.
+- `jobId` (string) — Poll a previously started `build_oci_distro` job.
+- `label` (string) — Optional human-readable label shown in the distro picker.
+- `makeActive` (boolean) — Switch `activeDistroId` to the newly built rootfs when the build succeeds. Default false.
+- `tag` (string) — Image tag to assign (e.g. `my-app:dev`). Defaults to `<contextDirName>:latest`.
+- `target` (string) — Optional target stage alias in a multi-stage Dockerfile.
 
 </details>
 
@@ -1340,6 +1376,25 @@ Capture what a remote-desktop VIEWER tab (RDP, VNC, SPICE, or GLKVM) is actually
 - `regionWidth` (integer) — Optional crop region width in framebuffer pixels.
 - `regionX` (integer) — Optional crop region left X in full framebuffer pixels.
 - `regionY` (integer) — Optional crop region top Y in full framebuffer pixels.
+
+</details>
+
+<details markdown="1">
+<summary><code>compose_oci_project</code> · asks once per session</summary>
+
+Manage daemonless `docker-compose.yml` / `compose.yaml` multi-service stacks across Haven PRoot / `chroot-ng` guest rootfses (#863). Supports per-service `image` and `build: { context, dockerfile, target, args }` in separate folders, `.env` / `env_file` variable interpolation, `environment`, `command`/`entrypoint`, `working_dir`, `user`, `volumes` (mapped to PRoot `-b` bind mounts and persistent named volumes), loopback `ports` relays, `depends_on` ordering, and automatic `127.0.0.1 <service>` aliases in each service rootfs's `/etc/hosts`. Actions `up` (detached background start) and `build` return `{ jobId, status: "running" }` for polling via `jobId`; `ps`, `logs`, `stop`, `start`, `restart`, `kill`, and `down` execute and return inline.
+
+- `action` (string, one of: up | build | ps | logs | stop | start | restart | kill | down) — Compose action to run. Required unless polling via `jobId`.
+- `forceBuild` (boolean) — For `action="up"`, rebuild `build:` services even if their rootfs is already installed (`--build`). Default false.
+- `guestDistroId` (string) — Guest distro ID when `inGuest=true`; defaults to the active distro.
+- `inGuest` (boolean) — Resolve `projectPath` inside `guestDistroId` (or the active distro). Default false.
+- `jobId` (string) — Poll a previously started `up` or `build` background job.
+- `projectName` (string) — Optional Compose project name override.
+- `projectPath` (string) — Directory containing `compose.yaml` / `docker-compose.yml`, or direct path to the Compose file. Required for `up`/`build` (and for lifecycle actions unless `projectName` is supplied).
+- `removeImages` (boolean) — For `action="down"`, also delete non-active service rootfses (`--rmi`). Default false.
+- `removeVolumes` (boolean) — For `action="down"`, also remove persistent named volumes (`-v`). Default false.
+- `services` (string[]) — Optional subset of service names to target.
+- `tailLines` (integer) — For `action="logs"`, max lines per service. Default 100 (clamped 1..2000).
 
 </details>
 
@@ -1475,23 +1530,28 @@ Import or restore a rootfs tarball as a distro (#284, #793) — "bring your own 
 Import, remove, or clear community Guest App Pack and Guest Service Preset recipes (#891). Supply `json` (manifest JSON text) or `url` (`https://` manifest URL, optionally pinned by `sha256`), or pass `removeId` / `clear:true` to remove imported recipes. Every recipe is validated (schemaVersion 1, safe package tokens, rootfs-relative verify binaries, https + 64-hex sha256 on assets, no shadowing of built-in ids) before persistence.
 
 - `clear` (boolean) — If true, remove all imported custom recipes.
+- `ids` (string[]) — Optional subset of pack/service ids from the manifest to import; omit to import all entries.
 - `json` (string) — Raw GuestRecipeManifest JSON string to validate and import.
 - `removeId` (string) — Remove a single previously imported pack or service recipe by id.
+- `resetCatalogUrl` (boolean) — Reset the persisted recipe catalog URL back to the default catalog.
+- `setCatalogUrl` (string) — Persist a custom default catalog HTTPS URL (pass empty string or `resetCatalogUrl:true` to restore the default).
 - `sha256` (string) — Optional 64-char hex SHA-256 pin verified against the fetched `url` manifest bytes.
 - `url` (string) — HTTPS URL to a GuestRecipeManifest JSON file (max 1 MiB).
+- `useCatalog` (boolean) — If true and neither `json` nor `url` is supplied, fetch from the configured recipe catalog URL.
 
 </details>
 
 <details markdown="1">
 <summary><code>import_system_vm_image</code> · asks every call</summary>
 
-Import a bootable disk image as a system VM (#326, #829). `source` is an http(s) URL or an on-device file path; it is downloaded/copied then normalised to qcow2 via `qemu-img convert` (raw/qcow2/vdi/vmdk in, qcow2 out) under the app cache. Provide a `label`; `id` defaults to a slug of the label. Optional `sha256` is verified against the SOURCE bytes. `arch` records which CPU the image is for (`x86_64` or `aarch64`). Optional `gpuMode` (`std`, `virgl`, `venus`), `uefi` (OVMF pflash on x86_64), and `tpm2` (`swtpm` TPM 2.0) record default boot settings; pass `windows11=true` as shorthand for `gpuMode=venus`, `uefi=true`, `tpm2=true`. Synchronous: returns { id, label, sizeBytes, arch, gpuMode, uefi, tpm2 } when the converted image is ready. Then boot it with start_system_vm.
+Import a bootable disk image as a system VM (#326, #829, #934). `source` is an http(s) URL or an on-device file path; it is downloaded/copied then normalised to qcow2 via `qemu-img convert` (raw/qcow2/vdi/vmdk in, qcow2 out) under the app cache. Provide a `label`; `id` defaults to a slug of the label. Optional `sha256` is verified against the SOURCE bytes. `arch` records which CPU the image is for (`x86_64` or `aarch64`). Optional `gpuMode` (`std`, `virgl`, `venus`), `uefi` (OVMF pflash on x86_64), `tpm2` (`swtpm` TPM 2.0), and `portForwards` (comma-separated loopback TCP `hostPort:guestPort` rules, e.g. `"2222:22,5555:5555"`, hostPort in 1024..65535) record default boot settings; pass `windows11=true` as shorthand for `gpuMode=venus`, `uefi=true`, `tpm2=true`. Synchronous: returns { id, label, sizeBytes, arch, gpuMode, uefi, tpm2, portForwards } when the converted image is ready. Then boot it with start_system_vm.
 
 - `label` (string, required) — Human-readable name for the image (e.g. "Debian 12" or "Windows 11").
 - `source` (string, required) — http(s) URL or on-device file path to a bootable disk image (.qcow2/.img/.iso/.vdi/.vmdk).
 - `arch` (string, one of: x86_64 | aarch64) — Guest CPU architecture of the image. Default x86_64.
 - `gpuMode` (string, one of: std | virgl | venus) — Default GPU mode: std (software VGA), virgl (OpenGL via virgl_test_server), or venus (Vulkan + DirectX 11 via libvirgl_render_server.so, requires upgrade_system_vm_qemu). Default std.
 - `id` (string) — Image id slug (lowercase letters, digits, . _ -). Defaults to a slug of the label.
+- `portForwards` (string) — Optional comma-separated loopback TCP hostPort:guestPort mappings on 127.0.0.1 (e.g. "2222:22,5555:5555" for SSH or ADB; hostPort 1024..65535).
 - `sha256` (string) — Optional SHA-256 of the source bytes to verify after download.
 - `tpm2` (boolean) — Attach a swtpm TPM 2.0 device (required for Windows 11). Default false.
 - `uefi` (boolean) — Boot x86_64 image with OVMF UEFI pflash + writable NVRAM vars (required for Windows 11). Default false.
@@ -1650,7 +1710,7 @@ List curated and imported guest background service presets (#734, #891), such as
 <details markdown="1">
 <summary><code>list_system_vm_images</code> · no per-call prompt</summary>
 
-List the stored system-VM disk images (#326, #829) and the current VM's state. A system VM is a full QEMU VM (x86_64 or aarch64, Linux or Windows 11) booted inside the active proot and viewed over VNC on loopback — distinct from a desktop environment (list_desktop_environments) and the USB-drive appliance (#287). Returns { vm: { status, vncPort, arch, accel, accelReason, usbRedirPort, gpuMode, uefi, tpm2 }, host: { arch, kvm: { usable, detail } }, count, images:[{ id, label, sizeBytes, arch, gpuMode, uefi, tpm2 }] }. `status` is one of stopped/starting/running/error; when running, `vncPort` is the loopback port a VNC connection points at (create_connection type=VNC host=127.0.0.1 vncPort=<port>). `gpuMode` is one of std/virgl/venus (`venus` forwards guest Vulkan and DirectX 11 over `VIRGL_RENDER_SERVER_SOCKET` to Android's native `libvirgl_render_server.so` when `/opt/qemu11` is installed via upgrade_system_vm_qemu). Images are qcow2, normalised on import.
+List the stored system-VM disk images (#326, #829, #934) and the current VM's state. A system VM is a full QEMU VM (x86_64 or aarch64, Linux, Android, or Windows 11) booted inside the active proot and viewed over VNC on loopback — distinct from a desktop environment (list_desktop_environments) and the USB-drive appliance (#287). Returns { vm: { status, vncPort, arch, accel, accelReason, usbRedirPort, gpuMode, uefi, tpm2, portForwards }, host: { arch, kvm: { usable, detail } }, count, images:[{ id, label, sizeBytes, arch, gpuMode, uefi, tpm2, portForwards }] }. `status` is one of stopped/starting/running/error; when running, `vncPort` is the loopback port a VNC connection points at (create_connection type=VNC host=127.0.0.1 vncPort=<port>) and `portForwards` lists active loopback TCP `hostPort:guestPort` rules (e.g. `2222:22` SSH or `5555:5555` ADB). `gpuMode` is one of std/virgl/venus (`venus` forwards guest Vulkan and DirectX 11 over `VIRGL_RENDER_SERVER_SOCKET` to Android's native `libvirgl_render_server.so` when `/opt/qemu11` is installed via upgrade_system_vm_qemu). Images are qcow2, normalised on import.
 
 </details>
 
@@ -1672,6 +1732,20 @@ Open an interactive local PRoot shell whose environment JOINS a RUNNING desktop 
 
 - `deId` (string, required) — Desktop environment id of a RUNNING desktop (e.g. "openbox", "xfce4", "sway").
 - `plain` (boolean) — Skip the user's sessionManager preference and exec a bare login shell. Default false.
+
+</details>
+
+<details markdown="1">
+<summary><code>pull_oci_distro</code> · asks every call</summary>
+
+Pull a public OCI / Docker container image (`ubuntu:24.04`, `alpine:3.21`, `ghcr.io/owner/repo:tag`, or `@sha256:<hex>`) directly from an OCI Distribution v2 registry and extract its ordered tar layers (with `.wh.<name>` and `.wh..wh..opq` whiteout handling) into a guest rootfs (`proot/rootfs/<id>`) without a container daemon or user namespaces (#863). Resolves multi-arch manifest lists / OCI indexes for the device CPU (`aarch64` / `x86_64` / `armv7`, or an explicit `arch` override running under `qemu-user`), verifies SHA-256 digests on child manifests, config JSON, and every layer blob, writes `/etc/profile.d/haven-oci-env.sh` from the image's `Env`, auto-detects `family` from `/etc/os-release` unless specified, and records `.haven-oci.json` (exposed as `ociImage` in `list_distros` / `inspect_proot`). Returns immediately; poll `inspect_proot.osSetupState` (Downloading -> Extracting -> Ready/Error), and back up anytime with `export_distro`.
+
+- `image` (string, required) — OCI / Docker image reference (e.g. "ubuntu:24.04", "alpine:3.21", "ghcr.io/owner/app:v1", or "debian@sha256:...").
+- `allowForeignArchFallback` (boolean) — If the image has no manifest for the requested arch, fall back to amd64/arm64 under qemu-user (#325). Default true.
+- `arch` (string, one of: aarch64 | x86_64 | armv7) — Optional target architecture override: aarch64 | x86_64 | armv7. Defaults to the host device architecture (with foreign-arch qemu-user fallback unless allowForeignArchFallback=false).
+- `family` (string, one of: APK | APT | PACMAN | XBPS | NIX) — Optional package-manager family override: APK | APT | PACMAN | XBPS | NIX. Auto-detected from /etc/os-release if omitted.
+- `id` (string) — Optional target distro slug (lowercase letters, digits, . _ -). Defaults to `oci-<name>-<tag>`.
+- `label` (string) — Optional human-readable label shown in the picker. Defaults to the canonical image reference.
 
 </details>
 
@@ -1804,13 +1878,14 @@ Start a registered guest service by id (no-op if already running). Returns its s
 <details markdown="1">
 <summary><code>start_system_vm</code> · asks every call</summary>
 
-Boot a stored system-VM image (#326, #829) with a VNC display on a free loopback port, and wait for the VNC server to bind (up to ~20s; a timeout means this distro's qemu has no VNC — try a Debian image/distro). Uses `/opt/qemu11` automatically when installed via `upgrade_system_vm_qemu`. Optional `gpuMode` (`std`, `virgl`, `venus`), `uefi`, and `tpm2` override the image's stored defaults (`venus` spawns Android's native `libvirgl_render_server.so` on a shared socket, configures `-object memory-backend-memfd,share=on`, `-M q35`, `-cpu qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt`, and `-device virtio-vga-gl,drm_native_context=off,disable-legacy=on,hostmem=4G,blob=on,venus=on,xres=1920,yres=1080` + `-display egl-headless` for DirectX 11 / Vulkan). Pass `usbRedirPort` (from `start_usbredir_export`, default 4000) to attach a phone-connected USB device (#613). One VM at a time — call stop_system_vm first to replace a running one. Returns { imageId, status, arch, accel, accelReason, gpuMode, uefi, tpm2, vncHost, vncPort, usbRedirPort, hint }.
+Boot a stored system-VM image (#326, #829, #934) with a VNC display on a free loopback port, and wait for the VNC server to bind (up to ~20s; a timeout means this distro's qemu has no VNC — try a Debian image/distro). Uses `/opt/qemu11` automatically when installed via `upgrade_system_vm_qemu`. Optional `gpuMode` (`std`, `virgl`, `venus`), `uefi`, `tpm2`, and `portForwards` (comma-separated loopback TCP `hostPort:guestPort` rules on `127.0.0.1`, e.g. `"2222:22,5555:5555"` for SSH or ADB) override the image's stored defaults (`venus` spawns Android's native `libvirgl_render_server.so` on a shared socket, configures `-object memory-backend-memfd,share=on`, `-M q35`, `-cpu qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt`, and `-device virtio-vga-gl,drm_native_context=off,disable-legacy=on,hostmem=4G,blob=on,venus=on,xres=1920,yres=1080` + `-display egl-headless` for DirectX 11 / Vulkan). Pass `usbRedirPort` (from `start_usbredir_export`, default 4000) to attach a phone-connected USB device (#613). One VM at a time — call stop_system_vm first to replace a running one. Returns { imageId, status, arch, accel, accelReason, gpuMode, uefi, tpm2, vncHost, vncPort, usbRedirPort, portForwards, hint }.
 
 - `imageId` (string, required) — Image id from list_system_vm_images.
 - `accel` (string, one of: auto | kvm | tcg) — auto = KVM when genuinely possible else TCG (default); kvm = insist, erroring out if impossible; tcg = force emulation.
 - `cpus` (integer) — Guest vCPUs. Default 2.
 - `gpuMode` (string, one of: std | virgl | venus) — Optional override for GPU mode: std, virgl, or venus (#829).
 - `memMb` (integer) — Guest RAM in MiB. Default 2048 (4096 when gpuMode=venus or tpm2=true).
+- `portForwards` (string) — Optional per-boot override for loopback TCP hostPort:guestPort mappings on 127.0.0.1 (e.g. "2222:22,5555:5555"; pass "" to boot with no port forwards).
 - `tpm2` (boolean) — Optional override for swtpm TPM 2.0 emulation (#829).
 - `uefi` (boolean) — Optional override for x86_64 OVMF UEFI pflash firmware (#829).
 - `usbRedirPort` (integer) — Optional loopback TCP port of a running usbredir export (from start_usbredir_export, default 4000) to attach to the guest over qemu-xhci + usb-redir (#613).
@@ -1938,11 +2013,25 @@ Stop (if running) and remove a guest service from the registry by id.
 </details>
 
 <details markdown="1">
+<summary><code>update_system_vm_image</code> · asks every call</summary>
+
+Update stored boot defaults (`gpuMode`, `uefi`, `tpm2`, and loopback TCP `portForwards` on `127.0.0.1`) for an existing system-VM image without re-importing the qcow2 disk (#829, #934). Pass `portForwards=""` to clear stored port-forwarding rules. Takes effect on the next `start_system_vm` boot. Returns { id, label, sizeBytes, arch, gpuMode, uefi, tpm2, portForwards }.
+
+- `imageId` (string, required) — Image id from list_system_vm_images.
+- `gpuMode` (string, one of: std | virgl | venus) — Optional new default GPU mode: std, virgl, or venus.
+- `portForwards` (string) — Optional comma-separated loopback TCP hostPort:guestPort rules on 127.0.0.1 (e.g. "2222:22,5555:5555", hostPort 1024..65535; pass "" to clear).
+- `tpm2` (boolean) — Optional new default for swtpm TPM 2.0 emulation.
+- `uefi` (boolean) — Optional new default for x86_64 OVMF UEFI pflash firmware.
+
+</details>
+
+<details markdown="1">
 <summary><code>upgrade_system_vm_qemu</code> · asks every call</summary>
 
-Build and install QEMU 11.1.3 + virglrenderer (with Venus `VIRGL_RENDER_SERVER_SOCKET` bridge, PRoot surfaceless `egl-headless` fallback, OVMF UEFI firmware, and `swtpm` TPM 2.0) from pinned SHA-verified sources into `/opt/qemu11` inside the active PRoot distro (#829). Idempotent — returns immediately if `/opt/qemu11` already matches both source pins unless `forceRebuild=true`. Required once per distro before booting a system VM with `gpuMode=venus` (DirectX 11 / Vulkan).
+Install QEMU 11.1.3 + virglrenderer (with Venus `VIRGL_RENDER_SERVER_SOCKET` bridge, PRoot surfaceless `egl-headless` fallback, OVMF UEFI firmware, and `swtpm` TPM 2.0) into `/opt/qemu11` inside the active PRoot distro (#829). On Ubuntu 26.04 LTS (`arm64`), downloads a SHA-256-verified prebuilt `/opt/qemu11` archive unless `forceSourceBuild=true`; on other Debian/Ubuntu or Arch distros, compiles from pinned SHA-verified sources. Idempotent — returns immediately if `/opt/qemu11` already matches both source pins unless `forceRebuild=true`. Required once per distro before booting a system VM with `gpuMode=venus` (DirectX 11 / Vulkan).
 
-- `forceRebuild` (boolean) — Rebuild /opt/qemu11 from source even if matching pins are already installed. Default false.
+- `forceRebuild` (boolean) — Reinstall /opt/qemu11 even if matching pins are already installed. Default false.
+- `forceSourceBuild` (boolean) — Skip the prebuilt archive fast-path and compile /opt/qemu11 from source inside the guest. Default false.
 
 </details>
 
@@ -1993,10 +2082,10 @@ Expose a live serial terminal session (BTSERIAL / BLESERIAL / USBSERIAL — sess
 <details markdown="1">
 <summary><code>create_tunnel</code> · asks every call</summary>
 
-Add a new WireGuard, Tailscale, NetBird, Yggdrasil, OpenVPN, AnyConnect, or Cloudflare Tunnel config. WIREGUARD: pass `configText` (wg-quick INI body). TAILSCALE: pass `tailscaleAuthKey` (and optional `tailscaleControlUrl` for Headscale). NETBIRD: pass `netbirdSetupKey` (and optional `netbirdManagementUrl` for a self-hosted management server, `netbirdRosenpass` for peers requiring post-quantum Rosenpass key exchange). YGGDRASIL: pass `yggdrasilPeers` (whitespace-separated outbound peer URIs like tls://host:port); optional `yggdrasilPrivateKey` (hex ed25519; empty generates a fresh identity), `yggdrasilListen` (whitespace-separated inbound peering URIs), `yggdrasilIfMTU`, and `yggdrasilGroupPassword` for a private sub-network. The mesh is a decentralized IPv6 overlay (200::/7) with no coordination server; backends dial mesh IPv6 literals through it. OPENVPN: pass `ovpnConfigText` (a full .ovpn profile); optional `ovpnUsername`/`ovpnPassword` when the profile uses auth-user-pass without inline credentials. ANYCONNECT (Cisco AnyConnect or ocserv): pass `anyconnectServer` and `anyconnectUsername`, usually `anyconnectPassword`; optional `anyconnectGroup`, a second factor via `anyconnectOtpSecret` (TOTP) or `anyconnectSecondaryPassword` (e.g. push), and `anyconnectServerCert` (pin-sha256:...) for self-signed gateways. CLOUDFLARE_ACCESS: pass `accessHostname`; for Access-protected routes also pass `accessJwt` (from `cloudflared access token --app https://<host>`); optional `accessJumpDestination` for bastion-mode multi-target tunnels. Returns the new tunnel id, which can then be passed to set_profile_routing.
+Add a new WireGuard, Tailscale, NetBird, Yggdrasil, OpenVPN, AnyConnect, stunnel (TLS), or Cloudflare Tunnel config. WIREGUARD: pass `configText` (wg-quick INI body). TAILSCALE: pass `tailscaleAuthKey` (and optional `tailscaleControlUrl` for Headscale). NETBIRD: pass `netbirdSetupKey` (and optional `netbirdManagementUrl` for a self-hosted management server, `netbirdRosenpass` for peers requiring post-quantum Rosenpass key exchange). YGGDRASIL: pass `yggdrasilPeers` (whitespace-separated outbound peer URIs like tls://host:port); optional `yggdrasilPrivateKey` (hex ed25519; empty generates a fresh identity), `yggdrasilListen` (whitespace-separated inbound peering URIs), `yggdrasilIfMTU`, and `yggdrasilGroupPassword` for a private sub-network. The mesh is a decentralized IPv6 overlay (200::/7) with no coordination server; backends dial mesh IPv6 literals through it. OPENVPN: pass `ovpnConfigText` (a full .ovpn profile); optional `ovpnUsername`/`ovpnPassword` when the profile uses auth-user-pass without inline credentials. ANYCONNECT (Cisco AnyConnect or ocserv): pass `anyconnectServer` and `anyconnectUsername`, usually `anyconnectPassword`; optional `anyconnectGroup`, a second factor via `anyconnectOtpSecret` (TOTP) or `anyconnectSecondaryPassword` (e.g. push), and `anyconnectServerCert` (pin-sha256:...) for self-signed gateways. STUNNEL (client-mode TLS wrapper for server-side stunnel, #937): pass `stunnelServer` (host or host:port, default 443); optional `stunnelSni` (custom SNI), `stunnelUpstreamMode` (SOCKS5 [default], HTTP_PROXY, or RAW_TCP), `stunnelLocalPort` (0 = ephemeral or fixed 1..65535 on 127.0.0.1), `stunnelTrustMode` (SYSTEM_CA [default], CUSTOM_CA, or PINNED_CERT), `stunnelCaPem`, `stunnelPinnedSha256` (64-hex SHA-256 or pin-sha256:<base64>), `stunnelVerifyHostname` (default true), `stunnelProxyUsername`/`stunnelProxyPassword`, `stunnelUnderlayTunnelId`, and `stunnelUnderlayNetwork`. CLOUDFLARE_ACCESS: pass `accessHostname`; for Access-protected routes also pass `accessJwt` (from `cloudflared access token --app https://<host>`); optional `accessJumpDestination` for bastion-mode multi-target tunnels. Returns the new tunnel id, which can then be passed to set_profile_routing.
 
 - `label` (string, required) — User-facing label (also used to derive the tunnel hostname).
-- `type` (string, required) — WIREGUARD, TAILSCALE, NETBIRD, YGGDRASIL, OPENVPN, ANYCONNECT, or CLOUDFLARE_ACCESS.
+- `type` (string, required) — WIREGUARD, TAILSCALE, NETBIRD, YGGDRASIL, OPENVPN, ANYCONNECT, STUNNEL, or CLOUDFLARE_ACCESS.
 - `accessExpiresAt` (integer) — Optional explicit JWT expiry (Unix epoch seconds). Defaults to parsing the `exp` claim out of accessJwt.
 - `accessHostname` (string) — Cloudflare Tunnel published hostname (e.g. ssh.example.com). Required when type=CLOUDFLARE_ACCESS.
 - `accessJumpDestination` (string) — Optional `Cf-Access-Jump-Destination` value for bastion-mode multi-target tunnels (e.g. internal-host:22).
@@ -2015,9 +2104,23 @@ Add a new WireGuard, Tailscale, NetBird, Yggdrasil, OpenVPN, AnyConnect, or Clou
 - `netbirdManagementUrl` (string) — Self-hosted NetBird management URL (https://...). Optional — empty defaults to the hosted management.
 - `netbirdRosenpass` (boolean) — Enable NetBird's post-quantum Rosenpass key exchange for this tunnel. Optional, default false; turn on when the peers you connect to require it.
 - `netbirdSetupKey` (string) — NetBird setup key from the NetBird dashboard. Required when type=NETBIRD.
+- `netbirdUnderlayTunnelId` (string) — Optional saved carrier tunnel id (from list_tunnels) whose SOCKS5 listener carries NetBird TCP underlay connections (management gRPC, signal gRPC, WebSocket relay, TURN-over-TCP, and OIDC device flow) when the phone is off-LAN (#876).
 - `ovpnConfigText` (string) — Full .ovpn profile text (client, dev tun, remote, inline ca/cert/key or tls-auth blocks, ...). Required when type=OPENVPN.
 - `ovpnPassword` (string) — auth-user-pass password. Optional, same condition as ovpnUsername.
 - `ovpnUsername` (string) — auth-user-pass username. Optional — only needed when the profile's server requires it without an inline credentials file.
+- `stunnelCaPem` (string) — PEM-encoded trusted CA or self-signed server certificate(s). Required when stunnelTrustMode=CUSTOM_CA.
+- `stunnelLocalPort` (integer) — Optional fixed local 127.0.0.1 bind port (0 = OS-assigned ephemeral port; 1..65535 = fixed port such as 1080 or 8080).
+- `stunnelPinnedSha256` (string) — 64-hex SHA-256 certificate fingerprint (colons allowed) or `pin-sha256:<base64>` SPKI hash. Required when stunnelTrustMode=PINNED_CERT; optional additional pin in SYSTEM_CA/CUSTOM_CA.
+- `stunnelProxyPassword` (string) — Optional upstream SOCKS5 (RFC 1929) or HTTP Basic proxy password.
+- `stunnelProxyUsername` (string) — Optional upstream SOCKS5 (RFC 1929) or HTTP Basic proxy username.
+- `stunnelServer` (string) — Remote stunnel endpoint (`host`, `host:port`, `[ipv6]:port`; defaults to port 443). Required when type=STUNNEL (#937).
+- `stunnelSni` (string) — Optional custom TLS SNI server_name override for STUNNEL. Defaults to stunnelServer host when blank (or omitted for bare IP literals).
+- `stunnelTrustMode` (string) — Server certificate verification mode for STUNNEL: SYSTEM_CA (default), CUSTOM_CA, or PINNED_CERT.
+- `stunnelUnderlayNetwork` (string) — Optional physical Android network to bind direct stunnel TLS sockets to (#876): WIFI, CELLULAR, or ETHERNET (omit or DEFAULT for system default route; ignored when stunnelUnderlayTunnelId is set).
+- `stunnelUnderlayTunnelId` (string) — Optional saved carrier tunnel id (from list_tunnels) whose SOCKS5 listener carries outbound stunnel TLS connections (#876).
+- `stunnelUpstreamMode` (string) — Protocol behind server-side stunnel: SOCKS5 (default, supports stunnel `protocol = socks` and external SOCKS5 proxies), HTTP_PROXY, or RAW_TCP.
+- `stunnelVerifyHost` (string) — Optional expected server certificate hostname (`stunnel` `checkHost`) checked against X.509 SAN/CN when different from `stunnelSni` (for example when SNI routes to an internal stunnel service). Defaults to `stunnelSni` when set, otherwise `stunnelServer` host.
+- `stunnelVerifyHostname` (boolean) — Verify X.509 SAN/CN against stunnelSni (or stunnelServer host) in CUSTOM_CA mode. Optional, default true.
 - `tailscaleAuthKey` (string) — Tailscale single-use authkey (tskey-auth-...). Required when type=TAILSCALE.
 - `tailscaleControlUrl` (string) — Self-hosted Headscale coordination URL. Optional — empty defaults to controlplane.tailscale.com.
 - `wireguardUnderlayNetwork` (string) — Optional physical Android network to bind WireGuard underlay UDP sockets and endpoint DNS resolution to when the phone's default route points elsewhere (#876): WIFI, CELLULAR, or ETHERNET (omit or DEFAULT for system default route).
@@ -2545,7 +2648,7 @@ Generate a new SSH keypair and store it in Haven's key store (the Keys screen). 
 
 - `label` (string, required) — Key label (used as the public-key comment too).
 - `hardwareBacked` (boolean) — Generate inside the device's secure chip instead of as a software key. Always ECDSA P-256; the private key never leaves the chip and every use requires a biometric confirmation. Mutually exclusive with keyType.
-- `keyType` (string) — Software keys only: one of ed25519 (default), rsa4096, ecdsa384. Hardware-backed keys are always ecdsa-sha2-nistp256 — passing a keyType together with hardwareBacked is an error.
+- `keyType` (string) — Software keys only: one of ed25519 (default), mldsa44-ed25519 (post-quantum hybrid ssh-mldsa44-ed25519), rsa4096, ecdsa384. Hardware-backed keys are always ecdsa-sha2-nistp256 — passing a keyType together with hardwareBacked is an error.
 
 </details>
 

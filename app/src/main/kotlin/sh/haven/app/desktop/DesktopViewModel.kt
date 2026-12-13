@@ -95,7 +95,47 @@ class DesktopViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val agentActivityHolder: sh.haven.core.data.agent.AgentActivityHolder =
         sh.haven.core.data.agent.AgentActivityHolder(),
+    private val biometricGate: sh.haven.core.data.keystore.BiometricGate =
+        sh.haven.core.data.keystore.BiometricGate(),
 ) : ViewModel() {
+
+    /** Namespaced item keys pinned to the top of lists (#940). */
+    val pinnedItemKeys: StateFlow<Set<String>> =
+        preferencesRepository.pinnedItemKeys
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    /** Namespaced item keys locked against accidental deletion (#940). */
+    val lockedItemKeys: StateFlow<Set<String>> =
+        preferencesRepository.lockedItemKeys
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun toggleItemPinned(itemKey: String) {
+        viewModelScope.launch {
+            preferencesRepository.toggleItemPinned(itemKey)
+        }
+    }
+
+    fun toggleItemLocked(
+        itemKey: String,
+        unlockPromptTitle: String,
+        unlockPromptSubtitle: String,
+    ) {
+        viewModelScope.launch {
+            val currentlyLocked = preferencesRepository.isItemLocked(itemKey)
+            if (currentlyLocked) {
+                val authorized = sh.haven.core.data.preferences.ProtectedItemKey.authorizeProtectedMutation(
+                    currentlyLocked = true,
+                    biometricGate = biometricGate,
+                    promptTitle = unlockPromptTitle,
+                    promptSubtitle = unlockPromptSubtitle,
+                )
+                if (!authorized) return@launch
+                preferencesRepository.setItemLocked(itemKey, false)
+            } else {
+                preferencesRepository.setItemLocked(itemKey, true)
+            }
+        }
+    }
 
     /** Per-connection timestamps of recent MCP agent activity, for the Desktop tab robot indicator. */
     val agentActiveProfiles: StateFlow<Map<String, Long>> = agentActivityHolder.activeProfiles
@@ -133,6 +173,9 @@ class DesktopViewModel @Inject constructor(
 
     val desktopStates: StateFlow<Map<ProotManager.DesktopEnvironment, DesktopManager.DesktopInstance>>
         get() = desktopManager.desktops
+
+    /** Bumped whenever installed distros, custom distros, or installed desktop markers change (#840). */
+    val catalogRev: StateFlow<Int> get() = prootManager.catalogRev
 
     val installedDistros: List<Distro> get() = prootManager.installedDistros
     val availableDistros: List<Distro> get() = prootManager.availableDistros
@@ -235,20 +278,68 @@ class DesktopViewModel @Inject constructor(
      * shouldn't re-open a shell. See GlassHaven/Haven#168.
      */
     /** A request to open a local shell tab, optionally joining a running desktop (#285). */
-    data class LocalShellRequest(val profileId: String, val desktopDeId: String? = null)
+    data class LocalShellRequest(
+        val profileId: String,
+        val desktopDeId: String? = null,
+        val prootDistroId: String? = null,
+        val label: String? = null,
+        val requestNonce: Long = System.nanoTime(),
+    )
 
     private val _openLocalShellRequests = MutableSharedFlow<LocalShellRequest>(extraBufferCapacity = 4)
     val openLocalShellRequests: SharedFlow<LocalShellRequest> = _openLocalShellRequests.asSharedFlow()
 
     /**
+     * Resolve a `LOCAL` PRoot carrier profile for [distroId] (#863 follow-up):
+     * 1. Prefer a profile explicitly pinned to [distroId].
+     * 2. Otherwise reuse the canonical unpinned "Local Shell" profile (or any
+     *    unpinned `LOCAL` PRoot profile whose `prootDistroId` is null/blank).
+     *    Never reuse a profile pinned to a DIFFERENT distro, which would
+     *    override `activeDistroId` and open the wrong rootfs + title.
+     * 3. Seed the canonical unpinned "Local Shell" profile if none exists.
+     */
+    internal suspend fun resolveLocalProotProfileForDistro(distroId: String): ConnectionProfile {
+        val localProot = connectionRepository.getAll().filter {
+            it.connectionType == "LOCAL" && it.isProotShell
+        }
+        localProot.firstOrNull { it.prootDistroId == distroId }?.let { return it }
+        localProot.firstOrNull {
+            it.prootDistroId.isNullOrBlank() && it.label == "Local Shell"
+        }?.let { return it }
+        localProot.firstOrNull { it.prootDistroId.isNullOrBlank() }?.let { return it }
+
+        val seeded = ConnectionProfile(
+            label = "Local Shell",
+            host = "localhost",
+            username = "",
+            port = 0,
+            connectionType = "LOCAL",
+            useAndroidShell = false,
+        )
+        connectionRepository.save(seeded)
+        return connectionRepository.getAll().firstOrNull {
+            it.connectionType == "LOCAL" &&
+                it.label == "Local Shell" &&
+                it.isProotShell &&
+                it.prootDistroId.isNullOrBlank()
+        } ?: seeded
+    }
+
+    private fun resolveDistroLabel(distroId: String): String =
+        prootManager.installedDistros.firstOrNull { it.id == distroId }?.label
+            ?: sh.haven.core.local.proot.DistroCatalog.lookup(distroId)?.label
+            ?: distroId
+
+    /**
      * Open a terminal tab into the given distro. Restores the entry-point
      * removed in v5.38.0 when the Connections topbar lost its "Alpine
-     * console" icon — see GlassHaven/Haven#168. Reuses the single canonical
-     * "Local Shell" profile (mirrors McpTools.openLocalShell so the agent
-     * and the user reach the same place) and switches the active distro
-     * to [distroId] first, so the proot session boots into the right rootfs.
+     * console" icon — see GlassHaven/Haven#168. Reuses a profile pinned to
+     * [distroId] or the canonical unpinned "Local Shell" profile (#863),
+     * switches the active distro to [distroId], and passes [distroId] + its
+     * display label on [LocalShellRequest] so the tab binds to the selected
+     * rootfs even if multiple distro tabs share "Local Shell".
      *
-     * Emits the resolved profile id on [openLocalShellRequests] rather than
+     * Emits the request on [openLocalShellRequests] rather than
      * the AgentUiCommandBus: the bus is replay=0 and TerminalViewModel only
      * collects it while TerminalScreen is composed, so a request fired from
      * the Desktop tab (Terminal not in the pager's composition window) was
@@ -260,56 +351,49 @@ class DesktopViewModel @Inject constructor(
             if (prootManager.activeDistroId != distroId) {
                 prootManager.setActiveDistroId(distroId)
             }
-            val all = connectionRepository.getAll()
-            val profile = all.firstOrNull {
-                it.connectionType == "LOCAL" && it.isProotShell
-            } ?: run {
-                val seeded = ConnectionProfile(
-                    label = "Local Shell",
-                    host = "localhost",
-                    username = "",
-                    port = 0,
-                    connectionType = "LOCAL",
-                    useAndroidShell = false,
-                )
-                connectionRepository.save(seeded)
-                connectionRepository.getAll().firstOrNull {
-                    it.connectionType == "LOCAL" && it.label == "Local Shell" && it.isProotShell
-                } ?: seeded
+            val profile = resolveLocalProotProfileForDistro(distroId)
+            val label = if (profile.prootDistroId == distroId) {
+                profile.label
+            } else {
+                resolveDistroLabel(distroId)
             }
-            _openLocalShellRequests.emit(LocalShellRequest(profile.id))
+            _openLocalShellRequests.emit(
+                LocalShellRequest(
+                    profileId = profile.id,
+                    prootDistroId = distroId,
+                    label = label,
+                ),
+            )
         }
     }
 
     /**
      * Open a terminal tab whose environment joins the RUNNING desktop [de]
      * (#285) — DISPLAY / WAYLAND_DISPLAY / XDG_RUNTIME_DIR — so the user can
-     * drive the desktop's apps from a shell. Reuses the canonical "Local Shell"
-     * profile; unlike [openShellForDistro] it does NOT switch the active distro
+     * drive the desktop's apps from a shell. Reuses a profile matching the
+     * active distro or the canonical unpinned "Local Shell" profile (#863);
+     * unlike [openShellForDistro] it does NOT switch the active distro
      * (desktops run on the active distro, and their sockets live in the shared
      * cacheDir). The deId rides the request so the terminal resolves and merges
      * the desktop env at session creation.
      */
     fun openTerminalInDesktop(de: ProotManager.DesktopEnvironment) {
         viewModelScope.launch(Dispatchers.IO) {
-            val all = connectionRepository.getAll()
-            val profile = all.firstOrNull {
-                it.connectionType == "LOCAL" && it.isProotShell
-            } ?: run {
-                val seeded = ConnectionProfile(
-                    label = "Local Shell",
-                    host = "localhost",
-                    username = "",
-                    port = 0,
-                    connectionType = "LOCAL",
-                    useAndroidShell = false,
-                )
-                connectionRepository.save(seeded)
-                connectionRepository.getAll().firstOrNull {
-                    it.connectionType == "LOCAL" && it.label == "Local Shell" && it.isProotShell
-                } ?: seeded
+            val targetDistroId = prootManager.activeDistroId
+            val profile = resolveLocalProotProfileForDistro(targetDistroId)
+            val label = if (profile.prootDistroId == targetDistroId) {
+                profile.label
+            } else {
+                resolveDistroLabel(targetDistroId)
             }
-            _openLocalShellRequests.emit(LocalShellRequest(profile.id, de.spec.id))
+            _openLocalShellRequests.emit(
+                LocalShellRequest(
+                    profileId = profile.id,
+                    desktopDeId = de.spec.id,
+                    prootDistroId = targetDistroId,
+                    label = label,
+                ),
+            )
         }
     }
 
@@ -320,41 +404,47 @@ class DesktopViewModel @Inject constructor(
     fun addDistro(distro: Distro) {
         val previousActive = prootManager.activeDistroId
         prootManager.setActiveDistroId(distro.id)
-        viewModelScope.launch {
+        prootManager.launchInstall {
             try {
                 prootManager.installRootfs()
-                if (prootManager.state.value is ProotManager.SetupState.Error) {
-                    Log.w(TAG, "addDistro: ${distro.id} install failed, reverting to $previousActive")
-                    prootManager.setActiveDistroId(previousActive)
+                if (prootManager.state.value is ProotManager.SetupState.Error && previousActive != distro.id) {
+                    Log.w(TAG, "addDistro: ${distro.id} install failed, reverting active to $previousActive")
+                    prootManager.setActiveDistroId(previousActive, preserveErrorState = true)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "addDistro: ${distro.id} install threw", e)
-                prootManager.setActiveDistroId(previousActive)
+                if (previousActive != distro.id) {
+                    prootManager.setActiveDistroId(previousActive, preserveErrorState = true)
+                }
             }
         }
     }
 
     /**
      * Install a catalog distro for a NON-host arch — runs under qemu-user
-     * emulation (#325). Routed through the import path, which downloads the
-     * foreign tarball, auto-detects its arch, and writes the marker that
-     * arms qemu at launch; registers under the derived "<id>-<arch>" id.
+     * emulation (#325). Routed through [ProotManager.installForeignCatalogDistro]
+     * on [ProotManager]'s singleton scope so navigating away from Desktop
+     * Manager mid-install does not cancel QEMU `pacman -Syu`, and retries
+     * resume in place without re-downloading or wiping cached packages (#840).
      */
     fun addForeignDistro(distro: Distro, arch: sh.haven.core.local.proot.Arch) {
-        val source = distro.rootfsSources[arch] ?: return
-        viewModelScope.launch {
+        if (distro.rootfsSources[arch] == null) return
+        val previousActive = prootManager.activeDistroId
+        val targetId = prootManager.foreignDistroId(distro, arch)
+        prootManager.launchInstall {
             try {
-                prootManager.importRootfs(
-                    id = prootManager.foreignDistroId(distro, arch),
-                    label = "${distro.label} (${arch.slug})",
-                    family = distro.family,
-                    source = source.url,
-                    format = formatFor(source.url),
-                    stripComponents = source.stripComponents,
-                    expectedSha256 = source.sha256,
-                )
+                prootManager.installForeignCatalogDistro(distro, arch)
+                if (prootManager.state.value is ProotManager.SetupState.Error &&
+                    previousActive != targetId &&
+                    prootManager.isRootfsInstalledFor(previousActive)
+                ) {
+                    prootManager.setActiveDistroId(previousActive, preserveErrorState = true)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "addForeignDistro: ${distro.id}/${arch.slug} threw", e)
+                if (previousActive != targetId && prootManager.isRootfsInstalledFor(previousActive)) {
+                    prootManager.setActiveDistroId(previousActive, preserveErrorState = true)
+                }
             }
         }
     }
@@ -370,7 +460,7 @@ class DesktopViewModel @Inject constructor(
         family: sh.haven.core.local.proot.PackageFamily,
         source: String,
     ) {
-        viewModelScope.launch {
+        prootManager.launchInstall {
             try {
                 prootManager.importRootfs(id, label, family, source, formatFor(source))
             } catch (e: Exception) {
@@ -378,6 +468,9 @@ class DesktopViewModel @Inject constructor(
             }
         }
     }
+
+    fun ociMetadataFor(distroId: String): sh.haven.core.local.proot.OciImageMetadata? =
+        prootManager.readOciMetadata(distroId)
 
     private fun formatFor(source: String): sh.haven.core.local.proot.RootfsFormat {
         val clean = source.substringBefore('?').lowercase()
@@ -548,12 +641,30 @@ class DesktopViewModel @Inject constructor(
     /**
      * Delete a distro's rootfs. Stops any DEs running on it first so
      * the session-viewer tabs don't outlive their backing rootfs.
+     * Locked distros (#940) require fresh BiometricGate authorization.
      */
-    fun deleteDistro(distroId: String) {
-        if (prootManager.activeDistroId == distroId) {
-            desktopManager.stopAll()
+    fun deleteDistro(
+        distroId: String,
+        authTitle: String = "Delete locked item",
+        authSubtitle: String = distroId,
+    ) {
+        viewModelScope.launch {
+            val key = sh.haven.core.data.preferences.ProtectedItemKey.distro(distroId)
+            if (preferencesRepository.isItemLocked(key)) {
+                val authorized = sh.haven.core.data.preferences.ProtectedItemKey.authorizeProtectedMutation(
+                    currentlyLocked = true,
+                    biometricGate = biometricGate,
+                    promptTitle = authTitle,
+                    promptSubtitle = authSubtitle,
+                )
+                if (!authorized) return@launch
+            }
+            if (prootManager.activeDistroId == distroId) {
+                desktopManager.stopAll()
+            }
+            prootManager.deleteDistro(distroId)
+            preferencesRepository.clearProtectedItem(key)
         }
-        prootManager.deleteDistro(distroId)
     }
 
     /**
@@ -568,7 +679,7 @@ class DesktopViewModel @Inject constructor(
         addons: Set<ProotManager.DesktopAddon> = emptySet(),
         vncPort: Int? = null,
     ) {
-        viewModelScope.launch {
+        prootManager.launchInstall {
             // Capture the port preference BEFORE the install kicks off
             // so the eventual startDesktop reads it on its first launch.
             // Port 0 from the dialog (e.g. user cleared the field) means
@@ -716,10 +827,17 @@ class DesktopViewModel @Inject constructor(
                     return@launch
                 }
             }
-            val pwd = prootManager.storedVncPassword
-                ?: connectionRepository.getAll()
-                    .firstOrNull { it.isVnc && it.host == "localhost" }
-                    ?.vncPassword
+            // Phase-4 nested-Wayland compositors (Sway / Hyprland / niri / cage)
+            // always launch wayvnc without authentication; sending a stored X11
+            // VNC password or localhost profile password would fail VNC auth (#840).
+            val pwd = if (de.spec.launch is sh.haven.core.local.proot.LaunchSpec.NestedWayland) {
+                null
+            } else {
+                prootManager.storedVncPassword
+                    ?: connectionRepository.getAll()
+                        .firstOrNull { it.isVnc && it.host == "localhost" }
+                        ?.vncPassword
+            }
             addVncSession(
                 host = "localhost",
                 port = port,
@@ -1317,6 +1435,168 @@ class DesktopViewModel @Inject constructor(
         }
     }
 
+    // --- Browsable Guest Recipe Catalog (#891) ---
+
+    data class RecipeCatalogState(
+        val url: String = sh.haven.core.local.proot.GuestRecipeRepository.DEFAULT_CATALOG_URL,
+        val loading: Boolean = false,
+        val error: String? = null,
+        val manifest: sh.haven.core.local.proot.GuestRecipeManifest? = null,
+        val searchQuery: String = "",
+        val compatibleOnly: Boolean = true,
+        val selectedIds: Set<String> = emptySet(),
+        val inspectingId: String? = null,
+        val inspectingTitle: String? = null,
+        val inspectingScript: String? = null,
+    )
+
+    private val _recipeCatalogState = MutableStateFlow<RecipeCatalogState?>(null)
+    val recipeCatalogState: StateFlow<RecipeCatalogState?> = _recipeCatalogState.asStateFlow()
+
+    fun openRecipeCatalog(
+        fetchFn: ((String) -> sh.haven.core.local.proot.GuestRecipeManifest)? = null,
+    ) {
+        _recipeCatalogState.value = RecipeCatalogState(url = guestRecipeRepository.catalogUrl.value)
+        loadRecipeCatalog(fetchFn)
+    }
+
+    fun dismissRecipeCatalog() {
+        _recipeCatalogState.value = null
+    }
+
+    fun updateRecipeCatalogUrl(url: String) {
+        _recipeCatalogState.update { it?.copy(url = url, error = null) }
+    }
+
+    fun resetRecipeCatalogUrl(
+        fetchFn: ((String) -> sh.haven.core.local.proot.GuestRecipeManifest)? = null,
+    ) {
+        val defaultUrl = guestRecipeRepository.setCatalogUrl(null)
+        _recipeCatalogState.update {
+            it?.copy(
+                url = defaultUrl,
+                error = null,
+                selectedIds = emptySet(),
+                inspectingId = null,
+                inspectingTitle = null,
+                inspectingScript = null,
+            )
+        }
+        loadRecipeCatalog(fetchFn)
+    }
+
+    fun setRecipeCatalogSearch(query: String) {
+        _recipeCatalogState.update { it?.copy(searchQuery = query) }
+    }
+
+    fun setRecipeCatalogCompatibleOnly(compatibleOnly: Boolean) {
+        _recipeCatalogState.update { it?.copy(compatibleOnly = compatibleOnly) }
+    }
+
+    fun toggleRecipeCatalogSelection(id: String) {
+        _recipeCatalogState.update { cur ->
+            if (cur == null) return@update null
+            val next = if (id in cur.selectedIds) cur.selectedIds - id else cur.selectedIds + id
+            cur.copy(selectedIds = next, error = null)
+        }
+    }
+
+    fun inspectRecipeCatalogEntry(id: String) {
+        val snap = _recipeCatalogState.value ?: return
+        val manifest = snap.manifest ?: return
+        val activeFamily = prootManager.activeDistro.family
+        val pack = manifest.packs.firstOrNull { it.id == id }
+        val svc = manifest.services.firstOrNull { it.id == id }
+        val (title, script) = when {
+            pack != null -> {
+                val fam = if (pack.packages.containsKey(activeFamily)) activeFamily else pack.packages.keys.first()
+                pack.label to sh.haven.core.local.proot.GuestRecipeManifest.previewPackInstall(pack, fam)
+            }
+            svc != null -> {
+                val fam = if (svc.packages.containsKey(activeFamily)) activeFamily else svc.packages.keys.first()
+                svc.label to sh.haven.core.local.proot.GuestRecipeManifest.previewServiceInstall(svc, fam)
+            }
+            else -> return
+        }
+        _recipeCatalogState.update {
+            it?.copy(
+                inspectingId = id,
+                inspectingTitle = title,
+                inspectingScript = script,
+            )
+        }
+    }
+
+    fun clearRecipeCatalogInspection() {
+        _recipeCatalogState.update {
+            it?.copy(
+                inspectingId = null,
+                inspectingTitle = null,
+                inspectingScript = null,
+            )
+        }
+    }
+
+    fun loadRecipeCatalog(
+        fetchFn: ((String) -> sh.haven.core.local.proot.GuestRecipeManifest)? = null,
+    ) {
+        val snap = _recipeCatalogState.value ?: return
+        if (snap.loading) return
+        val targetUrl = snap.url.trim().ifEmpty {
+            sh.haven.core.local.proot.GuestRecipeRepository.DEFAULT_CATALOG_URL
+        }
+        _recipeCatalogState.update {
+            it?.copy(
+                url = targetUrl,
+                loading = true,
+                error = null,
+                inspectingId = null,
+                inspectingTitle = null,
+                inspectingScript = null,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val savedUrl = guestRecipeRepository.setCatalogUrl(targetUrl)
+                val manifest = (fetchFn ?: { u -> guestRecipeRepository.fetchCatalogManifest(u) }).invoke(savedUrl)
+                val imported = guestRecipeRepository.importedManifest.value
+                val alreadyImported = (imported.packs.map { it.id } + imported.services.map { it.id }).toSet()
+                val validSelectable = (manifest.packs.map { it.id } + manifest.services.map { it.id }).toSet() - alreadyImported
+                _recipeCatalogState.update { cur ->
+                    cur?.copy(
+                        url = savedUrl,
+                        loading = false,
+                        error = null,
+                        manifest = manifest,
+                        selectedIds = cur.selectedIds.intersect(validSelectable),
+                    )
+                }
+            } catch (e: Exception) {
+                _recipeCatalogState.update { cur ->
+                    cur?.copy(loading = false, error = e.message ?: "Failed to load recipe catalog")
+                }
+            }
+        }
+    }
+
+    fun addSelectedCatalogRecipes() {
+        val snap = _recipeCatalogState.value ?: return
+        val manifest = snap.manifest ?: return
+        if (snap.selectedIds.isEmpty() || snap.loading) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val res = guestRecipeRepository.importManifest(manifest, snap.selectedIds)
+                val total = res.packIds.size + res.serviceIds.size
+                _recipeCatalogState.value = null
+                _userMessages.emit("Added $total guest recipe(s) from catalog")
+            } catch (e: Exception) {
+                _recipeCatalogState.update { cur ->
+                    cur?.copy(error = e.message ?: "Failed to add selected recipes")
+                }
+            }
+        }
+    }
+
     // --- Installed-app launcher ("Browse installed apps", xfce4-style menu) ---
 
     private val _installedApps = MutableStateFlow<AppScanResult?>(null)
@@ -1408,12 +1688,18 @@ class DesktopViewModel @Inject constructor(
      */
     fun connectRunningDesktopViewers() {
         viewModelScope.launch {
-            val pwd = prootManager.storedVncPassword
+            val x11Pwd = prootManager.storedVncPassword
                 ?: connectionRepository.getAll()
                     .firstOrNull { it.isVnc && it.host == "localhost" }
                     ?.vncPassword
             desktopManager.desktops.value.forEach { (de, inst) ->
                 if (inst.state == DesktopManager.DesktopState.RUNNING && !de.isNative) {
+                    // Phase-4 nested-Wayland compositors always launch wayvnc without auth (#840).
+                    val pwd = if (de.spec.launch is sh.haven.core.local.proot.LaunchSpec.NestedWayland) {
+                        null
+                    } else {
+                        x11Pwd
+                    }
                     addVncSession(
                         host = "localhost",
                         port = inst.vncPort,
@@ -1440,7 +1726,7 @@ class DesktopViewModel @Inject constructor(
      * for the destructive Download/Extract phases).
      */
     fun retryRootfsInstall() {
-        viewModelScope.launch { prootManager.retry() }
+        prootManager.launchInstall { prootManager.retry() }
     }
 
     init {
@@ -1513,6 +1799,8 @@ class DesktopViewModel @Inject constructor(
                         sshSessionId = sshSessionId,
                         profileId = profile.id,
                         useNla = profile.rdpUseNla,
+                        useKerberos = profile.rdpUseKerberos,
+                        kdcUrl = profile.rdpKdcUrl,
                         colorDepth = profile.rdpColorDepth,
                         keyboardLayout = profile.keyboardLayout,
                         enableClipboard = profile.rdpClipboard,
@@ -1538,6 +1826,7 @@ class DesktopViewModel @Inject constructor(
                         sshSessionId = sshSessionId,
                         profileId = profile.id,
                         keyboardLayout = profile.keyboardLayout,
+                        compression = profile.spiceCompression,
                     )
                 }
                 profile.isGlkvm -> {
@@ -1811,6 +2100,19 @@ class DesktopViewModel @Inject constructor(
     private val _systemVmImportTpm2 = MutableStateFlow(false)
     val systemVmImportTpm2: StateFlow<Boolean> = _systemVmImportTpm2.asStateFlow()
 
+    private val _systemVmImportPortForwards = MutableStateFlow("")
+    val systemVmImportPortForwards: StateFlow<String> = _systemVmImportPortForwards.asStateFlow()
+
+    /** Hoisted draft for editing loopback TCP port forwards on an existing stored system-VM image (#934). */
+    data class SystemVmPortsDraft(
+        val imageId: String,
+        val label: String,
+        val spec: String,
+    )
+
+    private val _systemVmPortsDraft = MutableStateFlow<SystemVmPortsDraft?>(null)
+    val systemVmPortsDraft: StateFlow<SystemVmPortsDraft?> = _systemVmPortsDraft.asStateFlow()
+
     // --- Desktop-manager dialog drafts -------------------------------------
     //
     // Same reason as the system-VM import draft below, and the same rule: flag
@@ -1934,6 +2236,94 @@ class DesktopViewModel @Inject constructor(
         _importRootfsDraft.value = ImportRootfsDraft()
     }
 
+    /** Draft state for the daemonless OCI / Docker image pull dialog (#863). */
+    data class PullOciImageDraft(
+        val imageReference: String = "",
+        val id: String = "",
+        val label: String = "",
+        val idManuallyEdited: Boolean = false,
+        val labelManuallyEdited: Boolean = false,
+        val archOverride: sh.haven.core.local.proot.Arch? = null,
+        val familyOverride: sh.haven.core.local.proot.PackageFamily? = null,
+        val error: String? = null,
+    )
+
+    private val _showPullOciImage = MutableStateFlow(false)
+    val showPullOciImage: StateFlow<Boolean> = _showPullOciImage.asStateFlow()
+
+    private val _pullOciImageDraft = MutableStateFlow(PullOciImageDraft())
+    val pullOciImageDraft: StateFlow<PullOciImageDraft> = _pullOciImageDraft.asStateFlow()
+
+    fun openPullOciImage() {
+        _pullOciImageDraft.value = PullOciImageDraft()
+        _showPullOciImage.value = true
+    }
+
+    fun setPullOciImageDraft(draft: PullOciImageDraft) {
+        _pullOciImageDraft.value = draft.copy(error = null)
+    }
+
+    fun updatePullOciReference(rawReference: String) {
+        val current = _pullOciImageDraft.value
+        val trimmed = rawReference.trim()
+        if (trimmed.isEmpty()) {
+            _pullOciImageDraft.value = current.copy(
+                imageReference = "",
+                id = if (current.idManuallyEdited) current.id else "",
+                label = if (current.labelManuallyEdited) current.label else "",
+                error = null,
+            )
+            return
+        }
+        val parsed = runCatching { sh.haven.core.local.proot.OciImageRef.parse(trimmed) }
+        val ref = parsed.getOrNull()
+        _pullOciImageDraft.value = current.copy(
+            imageReference = trimmed,
+            id = if (current.idManuallyEdited || ref == null) current.id else ref.suggestedDistroSlug(),
+            label = if (current.labelManuallyEdited || ref == null) current.label else ref.suggestedLabel(),
+            error = parsed.exceptionOrNull()?.message,
+        )
+    }
+
+    fun dismissPullOciImage() {
+        _showPullOciImage.value = false
+        _pullOciImageDraft.value = PullOciImageDraft()
+    }
+
+    fun confirmPullOciImage() {
+        val draft = _pullOciImageDraft.value
+        val ref = try {
+            sh.haven.core.local.proot.OciImageRef.parse(draft.imageReference)
+        } catch (e: IllegalArgumentException) {
+            _pullOciImageDraft.value = draft.copy(error = e.message ?: "Invalid OCI image reference.")
+            return
+        }
+        val slug = draft.id.trim().ifEmpty { ref.suggestedDistroSlug() }
+        if (!slug.matches(Regex("[a-z0-9][a-z0-9._-]*"))) {
+            _pullOciImageDraft.value = draft.copy(
+                error = "Distro id must be lowercase letters, digits, ., _, or -.",
+            )
+            return
+        }
+        val label = draft.label.trim().ifEmpty { ref.suggestedLabel() }
+        val arch = draft.archOverride
+        val family = draft.familyOverride
+        dismissPullOciImage()
+        prootManager.launchInstall {
+            try {
+                prootManager.pullOciRootfs(
+                    imageReference = ref.rawReference,
+                    id = slug,
+                    label = label,
+                    familyOverride = family,
+                    archOverride = arch,
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "pullOciRootfs: $slug threw", e)
+            }
+        }
+    }
+
     /** The custom-binds editor's rows as (host, guest) pairs — a plain list, replaced wholesale on each edit. */
     private val _showCustomBinds = MutableStateFlow(false)
     val showCustomBinds: StateFlow<Boolean> = _showCustomBinds.asStateFlow()
@@ -2009,6 +2399,8 @@ class DesktopViewModel @Inject constructor(
 
     fun setSystemVmImportTpm2(value: Boolean) { _systemVmImportTpm2.value = value }
 
+    fun setSystemVmImportPortForwards(value: String) { _systemVmImportPortForwards.value = value }
+
     /** Closes the dialog and clears the draft, so the next open starts clean rather than resurrecting a cancelled one. */
     fun dismissSystemVmImport() {
         _showSystemVmImport.value = false
@@ -2018,6 +2410,68 @@ class DesktopViewModel @Inject constructor(
         _systemVmImportGpuMode.value = sh.haven.core.local.VmGpuMode.STD
         _systemVmImportUefi.value = false
         _systemVmImportTpm2.value = false
+        _systemVmImportPortForwards.value = ""
+    }
+
+    /** Validates the current import draft (including port forwards) before dismissing and launching the import. */
+    fun confirmSystemVmImport() {
+        val forwards = try {
+            sh.haven.core.local.VmPortForward.parseList(_systemVmImportPortForwards.value)
+        } catch (e: IllegalArgumentException) {
+            viewModelScope.launch { _userMessages.emit(e.message ?: "Invalid port-forwarding rule") }
+            return
+        }
+        val label = _systemVmImportLabel.value.trim()
+        val source = _systemVmImportSource.value.trim()
+        val arch = _systemVmImportArch.value
+        val gpuMode = _systemVmImportGpuMode.value
+        val uefi = _systemVmImportUefi.value
+        val tpm2 = _systemVmImportTpm2.value
+        dismissSystemVmImport()
+        importSystemVmImage(
+            label = label,
+            source = source,
+            arch = arch,
+            gpuMode = gpuMode,
+            uefi = uefi,
+            tpm2 = tpm2,
+            portForwards = forwards,
+        )
+    }
+
+    fun openSystemVmPortsDialog(image: sh.haven.core.local.SystemVmManager.VmImage) {
+        _systemVmPortsDraft.value = SystemVmPortsDraft(
+            imageId = image.id,
+            label = image.label,
+            spec = sh.haven.core.local.VmPortForward.serializeList(image.portForwards),
+        )
+    }
+
+    fun updateSystemVmPortsDraft(spec: String) {
+        _systemVmPortsDraft.value = _systemVmPortsDraft.value?.copy(spec = spec)
+    }
+
+    fun dismissSystemVmPortsDialog() {
+        _systemVmPortsDraft.value = null
+    }
+
+    fun saveSystemVmPortsDraft() {
+        val draft = _systemVmPortsDraft.value ?: return
+        val forwards = try {
+            sh.haven.core.local.VmPortForward.parseList(draft.spec)
+        } catch (e: IllegalArgumentException) {
+            viewModelScope.launch { _userMessages.emit(e.message ?: "Invalid port-forwarding rule") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                systemVmManager.updateImageOptions(id = draft.imageId, portForwards = forwards)
+                refreshSystemVmImages()
+                _systemVmPortsDraft.value = null
+            } catch (e: Exception) {
+                _userMessages.emit(e.message ?: "Couldn't save port forwards")
+            }
+        }
     }
 
     init {
@@ -2041,6 +2495,7 @@ class DesktopViewModel @Inject constructor(
         gpuMode: sh.haven.core.local.VmGpuMode = sh.haven.core.local.VmGpuMode.STD,
         uefi: Boolean = false,
         tpm2: Boolean = false,
+        portForwards: List<sh.haven.core.local.VmPortForward> = emptyList(),
     ) {
         val id = label.lowercase().replace(Regex("[^a-z0-9._-]+"), "-").trim('-')
         if (id.isEmpty()) {
@@ -2058,6 +2513,7 @@ class DesktopViewModel @Inject constructor(
                     gpuMode = gpuMode,
                     uefi = uefi,
                     tpm2 = tpm2,
+                    portForwards = portForwards,
                 )
                 refreshSystemVmImages()
                 _userMessages.emit("Imported \"$label\".")
@@ -2069,13 +2525,14 @@ class DesktopViewModel @Inject constructor(
         }
     }
 
-    /** Build and install QEMU 11.1.3 + virglrenderer (Venus socket bridge) into `/opt/qemu11` in the active distro (#829). */
+    /** Install QEMU 11.1.3 + virglrenderer (Venus socket bridge) into `/opt/qemu11` in the active distro (#829). */
     fun upgradeSystemVmQemu11() {
         viewModelScope.launch(Dispatchers.IO) {
             _systemVmBusy.value = true
             try {
                 val status = systemVmManager.upgradeQemu11()
-                _userMessages.emit("Installed ${status.qemuVersion ?: "QEMU 11"} + virgl in /opt/qemu11.")
+                val suffix = if (status.installSource?.startsWith("prebuilt") == true) " (prebuilt)" else ""
+                _userMessages.emit("Installed ${status.qemuVersion ?: "QEMU 11"} + virgl in /opt/qemu11$suffix.")
             } catch (e: Exception) {
                 _userMessages.emit(e.message ?: "Couldn't upgrade QEMU 11 + virgl")
             } finally {
@@ -2106,10 +2563,27 @@ class DesktopViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { systemVmManager.stop() }
     }
 
-    fun deleteSystemVmImage(imageId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            systemVmManager.deleteImage(imageId)
-            refreshSystemVmImages()
+    fun deleteSystemVmImage(
+        imageId: String,
+        authTitle: String = "Delete locked item",
+        authSubtitle: String = imageId,
+    ) {
+        viewModelScope.launch {
+            val key = sh.haven.core.data.preferences.ProtectedItemKey.systemVm(imageId)
+            if (preferencesRepository.isItemLocked(key)) {
+                val authorized = sh.haven.core.data.preferences.ProtectedItemKey.authorizeProtectedMutation(
+                    currentlyLocked = true,
+                    biometricGate = biometricGate,
+                    promptTitle = authTitle,
+                    promptSubtitle = authSubtitle,
+                )
+                if (!authorized) return@launch
+            }
+            withContext(Dispatchers.IO) {
+                systemVmManager.deleteImage(imageId)
+                refreshSystemVmImages()
+            }
+            preferencesRepository.clearProtectedItem(key)
         }
     }
 
@@ -2637,6 +3111,8 @@ class DesktopViewModel @Inject constructor(
         sshSessionId: String? = null,
         profileId: String? = null,
         useNla: Boolean = true,
+        useKerberos: Boolean? = null,
+        kdcUrl: String? = null,
         colorDepth: Int = 16,
         keyboardLayout: String? = null,
         enableClipboard: Boolean? = null,
@@ -2764,6 +3240,11 @@ class DesktopViewModel @Inject constructor(
                 val effectiveMicrophone = enableMicrophone
                     ?: storedProfile?.rdpMicrophone
                     ?: false
+                val effectiveKerberos = useKerberos
+                    ?: storedProfile?.rdpUseKerberos
+                    ?: false
+                val effectiveKdcUrl = (kdcUrl ?: storedProfile?.rdpKdcUrl)
+                    ?.takeIf { it.isNotBlank() }
 
                 val session = RdpSession(
                     sessionId = "rdp-$tabId",
@@ -2778,6 +3259,8 @@ class DesktopViewModel @Inject constructor(
                     colorDepth = colorDepth,
                     verboseBuffer = verboseBuffer,
                     socksProxy = rdpSocksProxy,
+                    certHost = host,
+                    certPort = port,
                     keyboardLayout = effectiveLayout,
                     enableClipboard = effectiveClipboard,
                     audioMode = effectiveAudioMode,
@@ -2816,6 +3299,17 @@ class DesktopViewModel @Inject constructor(
                         }
                     } else {
                         null
+                    },
+                    useKerberos = effectiveKerberos,
+                    kdcUrl = effectiveKdcUrl,
+                    kdcResolver = { explicit, user, dom, viaSocks ->
+                        sh.haven.core.rdp.AndroidKdcResolver.resolve(
+                            context = appContext,
+                            explicitKdcUrl = explicit,
+                            username = user,
+                            domain = dom,
+                            useSocksProxy = viaSocks,
+                        )
                     },
                 )
                 session.onFrameUpdate = { bitmap -> frame.value = bitmap }
@@ -3003,6 +3497,7 @@ class DesktopViewModel @Inject constructor(
         sshSessionId: String? = null,
         profileId: String? = null,
         keyboardLayout: String? = null,
+        compression: String? = null,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val existingIdx = findExistingTab(profileId, host, port, "SPICE")
@@ -3067,15 +3562,19 @@ class DesktopViewModel @Inject constructor(
 
                 val verboseEnabled = preferencesRepository.verboseLoggingEnabled.first()
                 val verboseBuffer = if (verboseEnabled) ConcurrentLinkedQueue<String>() else null
-                val effectiveLayout = keyboardLayout
-                    ?: profileId?.let { connectionRepository.getById(it)?.keyboardLayout }
+                val storedProfile = profileId?.let { connectionRepository.getById(it) }
+                val effectiveLayout = keyboardLayout ?: storedProfile?.keyboardLayout
                 val layoutKlid = sh.haven.core.rdp.keyboardLayoutKlidForTag(effectiveLayout)
+                val effectiveCompression = SpiceSession.parseCompression(
+                    compression ?: storedProfile?.spiceCompression,
+                )
 
                 val session = SpiceSession(
                     sessionId = "spice-$tabId",
                     host = actualHost,
                     port = actualPort,
                     password = password,
+                    preferredCompression = effectiveCompression,
                     verboseBuffer = verboseBuffer,
                 )
                 session.onFrameUpdate = { bitmap -> frame.value = bitmap }
@@ -3228,6 +3727,26 @@ class DesktopViewModel @Inject constructor(
                 _tabs.update { current -> if (current.none { it.id == tabId }) current + errorTab else current }
                 _activeTabIndex.value = (_tabs.value.size - 1).coerceAtLeast(0)
                 desktopSessionRegistry.setStatus(profileId, DesktopStatus.ERROR, label = label)
+            }
+        }
+    }
+
+    /**
+     * #607: change the active SPICE session's preferred still-image compression
+     * mode live via `SPICE_MSGC_DISPLAY_PREFERRED_COMPRESSION`, and persist the
+     * choice on the backing [ConnectionProfile] when one exists.
+     */
+    fun setSpiceCompression(tabId: String, compressionCode: String) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } as? DesktopTab.Spice ?: return
+        val parsed = SpiceSession.parseCompression(compressionCode)
+        val normalized = parsed.name
+        tab.session.setPreferredCompression(parsed)
+        val pid = tab.profileId ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            connectionRepository.getById(pid)?.let { existing ->
+                if (existing.spiceCompression != normalized) {
+                    connectionRepository.save(existing.copy(spiceCompression = normalized))
+                }
             }
         }
     }
@@ -3659,6 +4178,17 @@ class DesktopViewModel @Inject constructor(
             y = y,
         )
         sendToActive { it.sendMouseMove(x, y) }
+    }
+
+    fun sendPointerDelta(dx: Int, dy: Int) {
+        if (dx == 0 && dy == 0) return
+        desktopSessionRegistry.recordUserInteraction(
+            profileId = activeTab.value?.profileId,
+            type = "move_delta",
+            x = dx,
+            y = dy,
+        )
+        sendToActive { it.sendMouseDelta(dx, dy) }
     }
 
     fun pressButton(button: Int = 1) {

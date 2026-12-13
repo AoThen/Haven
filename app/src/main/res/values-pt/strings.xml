@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">Suporte</string>
     <string name="common_unlock">Desbloquear</string>
+    <string name="share_intake_saved_one">Salvo em Downloads: %1$s</string>
+    <string name="share_intake_saved_many">%1$d arquivos salvos em Downloads</string>
+    <string name="share_intake_partial">%1$d de %2$d arquivos salvos em Downloads</string>
+    <string name="share_intake_failed">Não foi possível salvar o arquivo compartilhado em Downloads</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">Manter conexões ativas?</string>
@@ -87,10 +91,10 @@
     <string name="app_desktop_delete_distro_confirm_title">Excluir %1$s?</string>
     <string name="app_desktop_delete_distro_confirm_body">Isto apaga o rootfs e recupera o espaço em disco. Os pacotes que você instalou e os arquivos desta distro serão perdidos. Ela será reprovisionada na próxima vez que você a abrir.</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d MB)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — emulado, mais lento  (~%3$d MB)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (emulado: mais lento, maior consumo de bateria, ~%3$d MB)</string>
     <string name="app_desktop_add_distro_confirm_title">Baixar %1$s?</string>
     <string name="app_desktop_add_distro_confirm_body">Isso baixa e extrai o rootfs, cerca de %1$d MB. Pode demorar um pouco em uma conexão lenta.</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">Isso baixa e extrai o rootfs %1$s para uso emulado, cerca de %2$d MB. Pode demorar um pouco em uma conexão lenta.</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">Isso baixa e extrai o rootfs %1$s para emulação QEMU, cerca de %2$d MB. Distribuições emuladas são mais lentas e consomem mais CPU e bateria do que as nativas. Pode demorar um pouco em uma conexão lenta.</string>
     <string name="app_desktop_usb_drive_picker_title">Abrir qual unidade USB?</string>
     <string name="app_desktop_usb_route_title">Como abrir %1$s?</string>
     <string name="app_desktop_usb_route_body">O Android montou esta unidade como “%1$s”. Navegue por ela diretamente (rápido) ou abra-a numa pequena VM Linux — o arranque é mais lento, mas ela lê sistemas de ficheiros que o Android não consegue, como partições ext4/GPT e LUKS.</string>
@@ -223,6 +227,11 @@
     <string name="app_system_vm_import_gpu">Aceleração de GPU</string>
     <string name="app_system_vm_import_uefi">Firmware UEFI (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">Redirecionamento de portas TCP locais</string>
+    <string name="app_system_vm_import_ports_hint">Pares host:guest opcionais em 127.0.0.1 (ex.: 2222:22, 5555:5555 para SSH ou ADB; porta do host 1024–65535).</string>
+    <string name="app_system_vm_edit_ports_cd">Redirecionamento de portas para %1$s</string>
+    <string name="app_system_vm_edit_ports_title">Redirecionamento de portas · %1$s</string>
+    <string name="app_system_vm_running_with_ports">Em execução · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">Desktop de convidado UML</string>
@@ -428,4 +437,59 @@
     <string name="widget_config_sort_saved">Ordem guardada</string>
     <string name="widget_config_sort_recent">Ligadas recentemente primeiro</string>
     <string name="widget_config_save">Guardar</string>
+    <string name="agent_sign_title">Permitir o uso da chave SSH?</string>
+    <string name="agent_sign_from">De: %1$s</string>
+    <string name="agent_sign_key">Chave: %1$s</string>
+    <string name="agent_sign_explain">Algo nesta conexão pediu ao seu agente encaminhado para assinar com esta chave.</string>
+    <string name="agent_sign_allow">Permitir</string>
+    <string name="agent_sign_deny">Negar</string>
+    <string name="agent_sign_prompt_subtitle">%1$s, chave %2$s</string>
+    <string name="agent_sign_channel_name">Pedidos de uso de chave SSH</string>
+    <string name="agent_sign_channel_desc">Pergunta antes que uma chave do agente SSH encaminhado assine. Recusado se não houver resposta dentro do tempo de espera definido nas Configurações.</string>
+    <string name="agent_sign_notif_title">Uso de chave SSH: %1$s</string>
+    <string name="agent_sign_notif_tap">A chave %1$s quer assinar. Permitir?</string>
+    <string name="agent_sign_notif_verify">A chave %1$s quer assinar. Toque para verificar no Haven.</string>
+    <string name="agent_sign_notif_timeout">Recusado automaticamente em %1$d s se você não responder.</string>
+    <string name="agent_sign_notif_public_title">Pedido de uso de chave SSH</string>
+    <string name="agent_sign_notif_public_text">Desbloqueie para responder.</string>
+    <string name="agent_sign_purpose_login">Finalidade: entrar como %1$s</string>
+    <string name="agent_sign_purpose_sshsig">Finalidade: assinar dados (rótulo %1$s)</string>
+    <string name="agent_sign_purpose_unknown">Finalidade: não reconhecida</string>
+    <string name="app_desktop_spice_compression_cd">Compressão de imagem SPICE</string>
+    <string name="app_desktop_spice_compression_auto">Automático (padrão do servidor)</string>
+    <string name="app_desktop_spice_compression_off">Desativado (sem compressão)</string>
+    <string name="app_desktop_pull_oci_image">Baixar imagem OCI / Docker…</string>
+    <string name="app_desktop_oci_dialog_title">Baixar imagem OCI / Docker</string>
+    <string name="app_desktop_oci_description">Baixe uma imagem pública diretamente do Docker Hub, GHCR, Quay ou outro registro OCI v2 e extraia suas camadas para um rootfs convidado sem daemon de contêiner.</string>
+    <string name="app_desktop_oci_ref_hint">Referência da imagem (ex.: ubuntu:24.04 ou ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">Arquitetura</string>
+    <string name="app_desktop_oci_auto">Automático</string>
+    <string name="app_desktop_oci_confirm">Baixar</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d MB</string>
+    <string name="app_recipe_catalog_button">Explorar catálogo…</string>
+    <string name="app_recipe_catalog_title">Catálogo de receitas do convidado</string>
+    <string name="app_recipe_catalog_description">Explore receitas de janelas de aplicativos e serviços pelo URL do catálogo. Inspecione os scripts shell gerados antes de adicionar.</string>
+    <string name="app_recipe_catalog_url_label">URL HTTPS do catálogo</string>
+    <string name="app_recipe_catalog_reload">Carregar</string>
+    <string name="app_recipe_catalog_reset_url">Redefinir URL</string>
+    <string name="app_recipe_catalog_search_label">Filtrar receitas</string>
+    <string name="app_recipe_catalog_compatible_only">Compatível com a distro ativa</string>
+    <string name="app_recipe_catalog_inspect_script">Script</string>
+    <string name="app_recipe_catalog_already_added">Adicionada</string>
+    <string name="app_recipe_catalog_empty">Nenhuma receita correspondente neste catálogo.</string>
+    <string name="app_recipe_catalog_add_selected">Adicionar selecionadas (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">Janelas de aplicativos (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">Serviços do convidado (%1$d)</string>
+    <string name="app_recipe_catalog_back">Voltar</string>
+    <string name="app_item_pin">Fixar no topo</string>
+    <string name="app_item_unpin">Desafixar</string>
+    <string name="app_item_lock">Bloquear contra exclusão</string>
+    <string name="app_item_unlock">Desbloquear</string>
+    <string name="app_item_pinned_cd">Fixado</string>
+    <string name="app_item_locked_cd">Bloqueado</string>
+    <string name="app_item_auth_unlock_title">Desbloquear item</string>
+    <string name="app_item_auth_delete_title">Excluir item bloqueado</string>
+    <string name="app_item_auth_subtitle">Autentique-se para modificar %1$s</string>
+    <string name="app_system_vm_delete_confirm_title">Excluir %1$s?</string>
+    <string name="app_system_vm_delete_confirm_body">Isso remove permanentemente a imagem de disco da máquina virtual do armazenamento do dispositivo.</string>
 </resources>

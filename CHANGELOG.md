@@ -5,6 +5,204 @@ the corresponding GitHub Release; a release can't ship without its section
 (enforced by `scripts/check-changelog.sh` in CI). The GitHub "Full Changelog"
 compare link is appended automatically — don't add it here.
 
+## v6.0.41
+
+- Add share intake (`ACTION_SEND` / `SEND_MULTIPLE`, any MIME type): sharing a file from any app into Haven copies it into the public Downloads folder (the same directory the Files tab's `Downloads` volume lists, so it appears immediately) and opens the Files tab there with a snackbar naming what was saved; name collisions become `name (1).ext` instead of overwriting, and on devices where Haven lacks "All files access" the copy goes through `MediaStore.Downloads` with `IS_PENDING` held for the duration of the write, so scoped storage is covered and no partial file is ever visible to other apps (#959, thanks pixel4696).
+
+## v6.0.40
+
+- Fix a `TLS (stunnel)` connection staying idle, with its own `Port Forwards` never bound, while another connection was routed through it via `Route through`: `StunnelProfileSessionManager` now follows the live tunnel, verifies the TLS handshake, binds the connection's enabled forwards on it, and reports the connection as connected for as long as that tunnel is up; disconnecting the row keeps it idle until the tunnel is next brought up, and tapping the row takes it over as a leased session (#956, thanks excurso).
+
+## v6.0.39
+
+- Fix NetBird tunnels against hosted management servers failing at startup with `read initial settings: invalid msg, required network map`: `nbbridge` `GrpcClient.GetNetworkMap` now decodes a `NetworkMapEnvelope` (`Version == ComponentNetworkMap`) via `networkmap.EnvelopeToNetworkMap` when the legacy `NetworkMap` field is nil, keeping legacy self-hosted server responses unchanged (#953, thanks durkadoctor).
+
+## v6.0.38
+
+- Add daemonless `Dockerfile` builds (`OciDockerfileBuilder`: single- and multi-stage `FROM ... AS`, `COPY --from`, `.dockerignore` glob filtering, `ARG`/`ENV` interpolation, `WORKDIR`, `COPY`, `ADD` local archive extraction and URL download, `RUN` inside PRoot/`chroot-ng`, `USER`, `EXPOSE`, `ENTRYPOINT`, and `CMD`), multi-service `docker-compose.yml` project execution (`ComposeFileParser` and `OciContainerManager`: separate-folder relative `build:` contexts, `.env` and `env_file:` interpolation, guest-aware `-b` bind mounts, `/etc/hosts` `127.0.0.1` service-name aliases, `depends_on` ordering, loopback TCP port relays, disk-backed rolling logs, and `/proc` descendant tracee reaping on `down`/`stop`), an in-guest `docker` / `docker-compose` / `haven-docker` CLI (`libhaven-oci.so` over a `SO_PEERCRED`-verified Unix socket), and MCP `build_oci_distro` and `compose_oci_project` tools (#863, thanks DragonXen).
+- Route Eternal Terminal (`et-kotlin` `EtTransport`) port `2022` data connections through the profile's configured in-app tunnel (`Yggdrasil`, `WireGuard`, `Tailscale`, `NetBird`, `OpenVPN`, `AnyConnect`, `Cloudflare Access`, and `stunnel`) or `SOCKS`/`HTTP` proxy via `TunnelResolver.socketDialer(profile)` (`TunneledSocket`), normalize bracketed `[200:...]` IPv6 mesh literals across `TunnelResolver` and `YggdrasilTunnel`, and release acquired tunnel leases on ET bootstrap failure (#952, thanks durkadoctor).
+- Update `androidx.compose:compose-bom` (`2026.12.00` / Material3 `1.5.0`) and `compileSdk` (`37.1`) (#951).
+
+## v6.0.37
+
+- Add an automatic BouncyCastle JSSE (`bctls-jdk18on`) TLS handshake and PKIX fallback in `StunnelTunnel` (`Test TLS`, `Fetch & pin cert`, `Transport -> TLS (stunnel)`, and `Route through`) when Android's platform BoringSSL/Conscrypt `SSLSocket` fails `ClientHello` signature-algorithm negotiation (`tls_choose_sigalg` / `no suitable signature algorithm`) against `stunnel` servers presenting `Ed25519`, `Ed448`, `ECDSA P-521` (`secp521r1`), or restricted `RSASSA-PSS` certificates, latching onto the fallback `SSLContext` for subsequent session-resumed streams while keeping native BoringSSL for `RSA` and `ECDSA P-256` / `P-384` servers (#937, thanks excurso).
+- Add a separate `Certificate hostname (optional)` (`stunnel` `checkHost`) field alongside `Custom SNI (optional)` across `New Connection -> Transport -> TLS (stunnel)`, `Settings -> Tunnels`, and MCP `create_tunnel` (`stunnelVerifyHost`) so `ClientHello` SNI service routing and X.509 SAN/CN verification can be configured independently (#937, thanks excurso).
+- Update `rustls` (`0.23.48`), `sha2` (`0.11.3`), `tailscale.com` (`1.106.4`), `google.golang.org/grpc` (`1.87.0-dev`), `androidx.biometric` (`1.4.0`), and `hilt` (`2.61`).
+
+## v6.0.36
+
+- Expose client-mode `stunnel` as a first-class connection transport (`New Connection -> Transport -> TLS (stunnel)`) on the `Connections` list alongside `Settings -> Tunnels` and `Route through`: add `StunnelProfileSessionManager` with immediate TLS handshake and certificate/pin verification on connect, foreground service keepalive, multi-rule `Local (-L)` and `Dynamic (-D)` dual SOCKS5/HTTP proxy `Port Forwards` with live hot-reload while connected, and `Route through` carrier nesting in the Connections tree (#937, thanks excurso).
+- Add `Pin to top` / `Unpin` and biometric or device-credential `Lock against deletion` / `Unlock` (via long-press menu and left-swipe gesture, persisted in DataStore with zero Room schema migration and fail-closed `BiometricGate` fresh authentication) across `Connections`, PRoot distros, and QEMU System VM images, plus an explicit delete confirmation dialog for unlocked QEMU System VM disk images (#940, thanks qtgf520).
+
+## v6.0.35
+
+- Default `Settings -> Terminal -> Resize terminal for keyboard` back to `Auto` with inner-pane-aware multiplexer tracking: standalone alternate-screen TUIs (`vim`, `htop`, `mc`, `less`) automatically resize (`SIGWINCH`) above the soft keyboard while plain shells and primary-screen mouse-mode CLIs stay un-reflowed, and Haven-managed `tmux` / `byobu` sessions track session-scoped `#{alternate_on}` and `#{window_panes}` via stripped OSC title markers so single primary-screen `tmux` panes avoid `SIGWINCH` transcript rescrolls while inner TUIs and split panes auto-resize (#936, thanks excurso, AlphaDE).
+- Add bidirectional local touch and two-finger viewport panning across keyboard-covered rows (`[0, coveredPx]`) in `termlib` when a terminal grid is un-reflowed (`Off` or single-pane `tmux` under `Auto`), letting users pan smoothly between row 0 and the bottom `tmux` status bar without triggering `tmux` copy-mode and snapping back to the cursor on typing (#936, thanks AlphaDE).
+- Latch the pre-`SIGWINCH` snapshot across the initial SSH round-trip (`180 ms` cap) on alternate-screen resizes in `termlib` so remote TUIs and `tmux` redraw in one step without an intermediate locally-cropped frame, and extend high-velocity scroll-flood coalescing across mid-dump pauses (#936).
+
+## v6.0.34
+
+- Add a direct `Settings -> Tunnels` section that opens `TunnelsScreen` without editing a connection profile first, matching the existing desktop routing guidance across all 13 locales and making standalone local proxy and VPN tunnels (`WireGuard`, `Tailscale`, `NetBird`, `OpenVPN`, `AnyConnect`, `Yggdrasil`, and `stunnel`) reachable directly from `Settings` (#937, thanks excurso).
+- Expand the published Guest Recipe Catalog (`docs/recipes/index.json`) with `intellij-idea` (SHA-256-verified streaming installer for JetBrains IntelliJ IDEA 2026.3.1 on `aarch64` and `x86_64` glibc guests with rootless PRoot JCEF sandbox override and non-reparenting WM env flag), `geany` (lightweight GTK3 IDE across `APK`, `APT`, `PACMAN`, and `XBPS`), and `sqlitebrowser` (`DB Browser for SQLite` across `APK`, `APT`, `PACMAN`, and `XBPS`) (#841, #734, #891, thanks sugerpersion).
+
+## v6.0.33
+
+- Auto-select the `sshlib` SSH engine when a connection profile uses a post-quantum or hybrid `ssh-mldsa*` key without an explicit engine override, add on-device `ML-DSA-44 + Ed25519` (`ssh-mldsa44-ed25519`) OpenSSH v1 key generation in `Keys -> Generate SSH Key` and MCP `generate_ssh_key` (`keyType="mldsa44-ed25519"`), keep `ssh-mldsa*` host-key and public-key algorithms enabled on `sshlib` when `Refuse RSA` is active, and surface actionable `sshlib` guidance if JSch encounters an ML-DSA key on a forced-JSch profile (#939, thanks federicofantini).
+- Sync `reticulum-kt` with upstream `torlando-tech/reticulum-kt` (`53d72efb`): bound `Transport` packet-hashlist deduplication windows and Room SQL / file startup loads to the Android memory budget with O(1) window rotation (avoiding heap OOMs on large persisted hashlists), adopt firmware-clamped or PA-quantised `0..37 dBm` RNode TX power during radio validation while rejecting out-of-range configured values pre-handshake, and handle ratchet lookups cleanly when no Reticulum instance is active.
+
+## v6.0.32
+
+- Add an in-app Guest Recipe Catalog browser (`Browse catalog...` next to `Import recipe...` on both `App windows` and `Guest services` in `Desktop -> Manage`, plus `browse_guest_recipe_catalog` and selective `ids` / `useCatalog` / `setCatalogUrl` support on `import_guest_recipes` over MCP) backed by a validated `schemaVersion: 1` catalog index at `docs/recipes/index.json` (`https://glasshaven.github.io/Haven/recipes/index.json`, with `raw.githubusercontent.com` fallback and persisted custom `https://` catalog URLs), seeded with 6 GUI App Packs (`gimp`, `inkscape`, `libreoffice`, `mpv`, `audacity`, `kicad`) and 3 loopback Guest Service Presets (`redis`, `postgresql`, `syncthing`), with active-distro compatibility filtering, per-recipe shell script inspection before adding, and multi-select import (#891, thanks pixel4696).
+
+## v6.0.31
+
+- Add client-mode `stunnel` TLS tunneling (`Tunnels`, connection profile `Route through`, and `create_tunnel` `type=STUNNEL` over MCP) with custom TLS SNI decoupled from the dial host/IP, system CA / custom CA or self-signed leaf PEM / SHA-256 X.509 DER and `pin-sha256:` SPKI pinning, inline `Test TLS` and `Fetch & pin cert`, TLS 1.2 and TLS 1.3 session resumption across streams via a shared `SSLContext` and Conscrypt session tickets, a dual-protocol `127.0.0.1:<localPort>` listener accepting both SOCKS4/5 and HTTP `CONNECT` / forward-proxy requests in `SOCKS5` and `HTTP_PROXY` upstream modes, `RAW_TCP` passthrough mode, and optional carrier-tunnel or physical-network underlay binding (#937, thanks excurso).
+- Skip pre-shell `exec` platform probes (`RemotePlatform.detect`) when `SessionManager.NONE` or a POSIX-only multiplexer is configured and on single-shell network-appliance SSH banners (`SSH-2.0-HUAWEI-*`, Cisco IOS, Comware, FortiSSH, RGOS, ZTE), and reconnect directly into a `shell` channel when an unknown server drops the transport during a pre-shell `exec` probe instead of failing with `"session is down."` (#938, thanks fsyxhua).
+- Bind `Desktop -> Manage` distro terminal launches (`openShellForDistro`, `openTerminalInDesktop`, and headless `open_local_shell`) to the selected distro rootfs and label instead of matching a `LOCAL` profile pinned to another `prootDistroId`, refresh `ConnectionEditDialog`'s installed-distro picker when opened after an OCI pull, and log the resolved distro ID and rootfs directory name on local guest launch (#863, thanks DragonXen).
+
+## v6.0.30
+
+- Add daemonless OCI Distribution v2 and Docker Registry v2 image pulling (`Pull OCI / Docker image...` in `Desktop -> Manage` and `pull_oci_distro` over MCP) so public container images (`ubuntu:24.04`, `debian:trixie-slim`, `alpine:3.21`, `ghcr.io/owner/app:tag`, or `@sha256:...`) can be downloaded and extracted directly into guest rootfses without a container daemon or user namespaces, including multi-arch OCI index resolution, anonymous `Bearer` token exchange, cross-origin CDN redirect `Authorization` stripping, SHA-256 verification on manifests/config/layers, `.wh.<name>` and `.wh..wh..opq` whiteout handling, `/etc/profile.d/haven-oci-env.sh` environment generation, `/etc/os-release` package-family auto-detection, `.haven-oci.json` metadata (`ociImage` in `list_distros` and `inspect_proot`), and foreign-arch `qemu-user` execution (#863, thanks DragonXen).
+
+## v6.0.29
+
+- Add configurable loopback TCP port forwarding (`127.0.0.1:<hostPort>-:<guestPort>`, with single-port `5555` shorthand) for local QEMU system VMs (`x86_64` `pc`/`q35` and `aarch64` `virt`), including import-time configuration and a per-image `TCP ports` editor in `Desktop -> Manage`, `.ports` sidecar persistence, VNC port collision avoidance, and `portForwards` support across `list_system_vm_images`, `import_system_vm_image`, `start_system_vm`, and the new `update_system_vm_image` MCP tool (#934, thanks qtgf520).
+- Upgrade `golang.org/x/crypto` from `v0.59.0` to `v0.60.0` in `rclone-android`, and retry Go / `gomobile` module downloads over HTTP/1.1 (`GODEBUG=http2client=0`) when `sum.golang.org` resets HTTP/2 streams during cold native builds.
+
+## v6.0.28
+
+- Add bulk SSH host import (reachable from the Connections top bar and `New Connection -> SSH`) supporting OpenSSH `~/.ssh/config` (`Host` aliases, first-match-wins wildcard defaults, `%h` hostname token expansion, `ProxyJump`, and `# group:` comments), `netcatty-mobile-export.json` / host-list JSON exports (`customGroups`, `mosh` protocol, and `hostChain` jump links), and headered or headerless CSV files, with preview checkboxes, duplicate skipping, and destination group selection (#933, thanks sysoncloud).
+- Drain `rustls` decrypted plaintext incrementally inside `SharedTls::read` (preserving unread socket ciphertext across calls, retrying `EINTR` in the RDP session loop, and chunking `SharedTls::write` within `rustls` buffer limits) so high-throughput RDP streams such as `gnome-remote-desktop` H.264/AVC420 do not disconnect with `"received plaintext buffer full"` (#931, #932, thanks xchacha20-poly1305).
+
+## v6.0.27
+
+- Stream Arch Linux `pacman` download and install progress live over `stdbuf -oL` and deduplicate `libalpm` detached `.sig` download events so multi-package transactions count `1/N..N/N` instead of flushing in a single 4 KB chunk (#840, thanks ambergnulinux).
+- Suppress PRoot idle reaping while rootfs or desktop setup is running, preserve interrupted foreign-arch catalog setups across background kills with a resumable `Retry this step` banner instead of reverting to `install distro first`, refresh Desktop Manager catalog state via `ProotManager.catalogRev`, and automatically migrate outdated Haven-seeded Sway and `fuzzel.ini` defaults on desktop start (#840, thanks ambergnulinux).
+- Upgrade `github.com/pkg/sftp` from `v1.13.11` to `v1.13.13` in `rclone-android` (`GHSA-xgcg-wgmj-5rw3`).
+
+## v6.0.26
+
+- Run Kotlin compilation in-process by default in `gradle.properties` (`kotlin.compiler.execution.strategy=in-process`) and cap the default Gradle daemon at `5632m` heap + `1024m` Metaspace (keeping `-Xmx8192m` explicitly on GitHub Actions `.aab` bundle builds) so single-ABI release APK builds in 8 GB containerised environments such as F-Droid's `checkupdates-bot` GitLab CI do not spawn a separate `3 GB` `KotlinCompileDaemon` alongside R8 minification and get OOM-killed.
+
+## v6.0.25
+
+- Preserve Ubuntu 26.04 (`ubuntu-resolute`) `rust-coreutils 0.10.0` utilities and other hardlinked binaries across `apt upgrade` when `proot` and `chroot-ng` share a guest rootfs: support `chroot-ng` 1-hop `.l2s.<ino>` link groups and `/proc/self/exe` resolution in `proot`, normalise `/data/user/0` symlink aliases against `/data/data` in both `proot` and `buildChrootNgCommand`, keep guest-relative `/.l2s/` symlinks intact on `chroot-ng` lookups, restore `04755` setuid bits on Ubuntu 26.04's `/usr/bin/sudo.ws` and `/usr/lib/cargo/bin/sudo`, and install `whiptail` during APT distro baseline setup so `debconf` does not complain about missing `Dialog` / `DISPLAY` frontends during `apt` and `dkms` runs (#929, thanks ich0x).
+
+## v6.0.24
+
+- Keep multi-row and TUI-viewport-clipped URLs intact on tap, underline, and smart copy: recognise margin-saturated URL rows (including hostname-dot wraps) across narrow TUI padding, and briefly widen active alternate-screen sessions (`tmux`, `agy`, `claude`, `opencode`) off-screen to unwrap truncated links onto a single line before restoring the original terminal dimensions.
+- Rotate any existing remote backup to `.prev` before overwriting on push, and stop automatic background sync from overwriting a remote backup whose `created` timestamp is newer than a recently restored local backup file.
+- Drain PTY/SSH output into `TerminalEmulator.writeInput` in frame-budgeted slices (`64 KiB` / `6 ms` per `16 ms` interval) with `256 KiB` high-water backpressure on background reader threads so instantaneous local `cat` / `jq` bursts render progressively without triggering ANRs, and expand long-press / `WORD` / `LINE` selections across `libvterm` soft-wrapped rows (#928, thanks DragonXen).
+- Forward the local HTTPS MCP listener (`127.0.0.1:8750..8759`) over `MCP over SSH` onto a dedicated `McpOrigin.TUNNELED` TLS loopback binder (`8760..8769`) when `Expose local HTTPS listener` is enabled so remote SSH clients can use `https://127.0.0.1:<httpsPort>/mcp` verified against Haven's local CA without inheriting loopback auto-trust, and prefer the forwarded HTTPS URL in `Copy MCP client config` and `Copy endpoint URL` when bound (#926, thanks arslandevpk).
+- Replace the oversized 5-option `Address family` segmented button row in the connection profile editor with a compact dropdown matching `Identity` and `Bind local address` (#927, thanks Az-1-2).
+
+## v6.0.23
+
+- Add opt-in one-finger mouse drag for remote TUI mouse modes (`Settings > Terminal > One-finger mouse drag in apps`, off by default so one-finger swipe continues scrolling scrollback unless enabled; `GlassHaven/termlib#3`, thanks esuslik).
+- Keep bottom-anchored DECSTBM scroll regions (`1..rows`) anchored when the terminal grows, fix `libvterm` `lineinfos` reallocation on resize without a callback, and preserve default foreground and background attributes across backfilled scrollback rows so RouterOS and similar status-bar TUIs do not lose or miscolour output on resize (`GlassHaven/termlib#4`, thanks mskvortsov).
+- Honour `shmaddr` and `SHM_REMAP` / `SHM_RND` / `SHM_RDONLY` in `proot --sysvipc` `shmat()` so Xfce4 (`xfwm4`, `xfce4-panel`, `xfdesktop`, `xfce4-terminal`) and X11 MIT-SHM clients no longer abort on `qemu-user` `target_shmat: Assertion 'test == want' failed` in foreign-arch distros like `Arch Linux x86_64`, seed Sway/fuzzel/foot configs into non-root guest homes, avoid sending stored X11 VNC passwords to unauthenticated `wayvnc` sessions, verify `swaybg`/`wayvnc`/`foot` before marking Sway installed, and run desktop installs on the background scope (#840, thanks ambergnulinux).
+- Resume interrupted guest Linux rootfs downloads via HTTP `Range` `.part` files, retain SHA-256-verified cached tarballs until `ROOTFS_READY_MARKER` completes, resume incomplete rootfs setup and desktop package installs in place without wiping `/var/cache/pacman/pkg`, and add `DisableSandbox` to `/etc/pacman.conf` under PRoot (#840, thanks ambergnulinux).
+- Resolve `Copy MCP client config` and `Copy endpoint URL` in Settings from the live active endpoint (`MCP over SSH` remote forward, reverse tunnel, LAN listener, device-local HTTPS, or bound device-local HTTP port) instead of a hardcoded `http://127.0.0.1:8730/mcp` URL, and clarify in Settings that the HTTPS listener stays device-local rather than forwarding over SSH (#926, thanks arslandevpk).
+
+## v6.0.22
+
+- Cut RDP AVC420 (`KRDP` / `EGFX`) chroma plane packing overhead in `Avc420MediaCodecDecoder` by copying each source `DirectByteBuffer` row in a single bulk transfer before de-interleaving `NV12` / `NV21` chroma in memory instead of issuing per-sample JNI `ByteBuffer.get(int)` calls (`~124 ms` down to single-digit milliseconds per `4480x1754` frame).
+- Decouple blocking socket reads from the `rustls::ClientConnection` lock in `rdp-transport` (`SharedTls`), wake `input_thread` immediately via `Condvar`, enable `TCP_NODELAY` on RDP and SSH SOCKS5 forward sockets, and separate coalesced `press + release` batches by `12 ms` so pointer clicks flush immediately without stalling behind idle socket read timeouts or getting dropped on Wayland/XDG-Portal servers.
+
+## v6.0.21
+
+- Raise the remote-desktop pinch-zoom ceiling to `20x` across RDP, SPICE, GLKVM, and VNC (including `TOUCHSCREEN` viewport navigation) so wide multi-monitor desktops viewed on portrait phones can zoom in two additional doublings beyond the prior `5x` limit.
+- Allow manual zoomed viewport panning to pull remote desktop edges up to `30%` inward from the phone display bezel (ramping back to `0` at `1x` zoom and preserved across touchpad cursor follow) so small controls at far corners or edges can be positioned away from curved glass, rounded corners, and floating toolbars.
+- Add `rdpUseNla` support to the `create_connection`, `update_connection`, and `list_connections` MCP tools for SSL/TLS-only RDP servers such as KRDP with PAM system-user login.
+
+## v6.0.20
+
+- Make jump-host and SSH-carrier sub-connections collapsible in the Connections tab via a quick tap on the trailing reorder handle (or the long-press menu), persisted across launches with a collapsed child count badge and automatic expansion while filtering (#925, thanks excurso).
+- Nest SPICE-over-SSH and GLKVM-over-SSH profiles under their SSH carrier in the Connections tree when SSH forwarding is enabled.
+- Add a SPICE `Image compression` setting (`Auto`, `LZ4`, `Auto LZ`, `Auto GLZ`, `QUIC`, `GLZ`, `LZ`, or `Off`) in both the SPICE profile editor and the live Desktop viewer action bar via `SPICE_MSGC_DISPLAY_PREFERRED_COMPRESSION`, plus `spiceCompression` support in backups and MCP connection tools (#607).
+
+## v6.0.19
+
+- Add optional per-signature confirmation for forwarded SSH software agent keys (`Settings > Security > Ask before forwarded key use`: `Off`, `Tap Allow or Deny`, or `Fingerprint or screen lock`, off by default) across foreground dialogs, `BiometricPrompt`, and background notifications (#922, thanks skytux).
+- Add configurable wait time before refusing forwarded-agent signature requests (`30`, `60`, `120`, or `300` seconds) and show the parsed signature purpose (`log in as <user>` for RFC 4252 / host-bound SSH userauth, `sign data (label <namespace>)` for `PROTOCOL.sshsig`, or `not recognised`) with Unicode control/format display sanitisation (#924, thanks skytux).
+
+## v6.0.18
+
+- Default `Resize terminal for keyboard` (`terminal_keyboard_reflow_mode`) to `Off` and share the measured keyboard-hidden viewport height across terminal tabs so soft-keyboard toggles and tab switches keep a fixed PTY row count and shift the rendered canvas upward without sending `SIGWINCH`.
+- Coalesce rapid multi-screen scroll bursts (`>= 2 * rows` within `80 ms`) in `termlib` even when no local `resize` fired (such as `tmux` `window-size latest` resizing a shared session on tab focus or a primary-screen CLI TUI reprinting its transcript), replace per-cell JNI `ScreenCell`/`ArrayList` allocations in `pushScrollbackLine` with packed primitive arrays, and pass `-T sync` on `tmux` and `rmux` attach when supported.
+- Add SPICE `SPICE_IMAGE_TYPE_JPEG` (`105`) and `SPICE_IMAGE_TYPE_LZ4` (`109`) image decoding and `SPICE_MSGC_DISPLAY_PREFERRED_COMPRESSION` (`103`) runtime capability negotiation in `spice-kotlin` and `SpiceSession` (#607).
+
+## v6.0.17
+
+- Shape contiguous single-width terminal cells sharing style and script attributes as a single HarfBuzz `Canvas.drawText` run (`"calt" 1, "liga" 1, "clig" 1`) and enable `isSubpixelText` in `termlib` so custom fonts such as Maple Mono render OpenType contextual alternates, programming ligatures, and subpixel punctuation positions while keeping box-drawing, Braille, emoji, and Nerd Font Private Use Area glyphs pinned to individual column edges and falling back to per-cell coordinates on non-monospace typefaces (#853, thanks om2mo).
+
+## v6.0.16
+
+- Open a separate `UsbDeviceConnection` per USB interface in `UsbBroker` (routing interface- and endpoint-recipient `ep0` control transfers to the owning interface handle) and service USB/IP interrupt-IN and bulk-IN URBs via continuous kernel-queued `usbfs` `USBDEVFS_SUBMITURB` / `USBDEVFS_DISCARDURB` requests (`poll(POLLOUT)` + `USBDEVFS_REAPURBNDELAY`, falling back to chunked `bulkTransfer` when unavailable) so standing interrupt-IN polls no longer stall other interfaces or race short-packet boundaries (#854).
+
+## v6.0.15
+
+- Fix displaced touchpad bounds and dead single taps on SPICE `virtio` (non-3D) and other `SPICE_MOUSE_MODE_SERVER` PS/2 relative-mouse guests by forwarding unclamped sub-pixel touchpad deltas directly (`sendMouseDelta`), automatically switching `DIRECT` / `TOUCHSCREEN` sessions into `TOUCHPAD` mode while server mouse mode is active, clicking in place without sending a clamped `virtualCursor` jump, flushing parked motion ahead of button presses, and hiding the displaced client fallback cursor (#608, thanks empanadablues).
+
+## v6.0.14
+
+- Support DEC private mode 2026 synchronized output (`CSI ? 2026 h` / `l` and `DECRQM` `CSI ? 2026 $ p`) in `termlib` with a `250 ms` safety timeout and advertise `xterm*:sync` on `tmux`, `byobu`, and `rmux` attach so synchronized full-screen redraws keep the cached snapshot on screen instead of painting intermediate scroll frames.
+- Preserve clipped/padded cached row cells across width-changing resizes instead of blanking `currentLines`, and coalesce post-resize alternate-screen input bursts across a `90 ms` quiet window (`1200 ms` max hold) so multi-chunk multiplexer `SIGWINCH` redraws do not scroll intermediate frames at display refresh rate.
+- Defer `terminalEmulator.resize` while a two-finger pinch-to-zoom gesture is active until finger-up, and expand `Resize terminal for keyboard` into `Off / Auto / Always` (`terminal_keyboard_reflow_mode`) so `Off` shifts the rendered viewport upward on soft-keyboard toggles even in `tmux` and alternate-screen sessions without sending `SIGWINCH`.
+
+## v6.0.13
+
+- Keep the selected navigation tab across biometric lock and unlock instead of resetting to Connections or flashing page 0 while tab-visibility flows load (#923, thanks fredericklawrence).
+
+## v6.0.12
+
+- Update Bouncy Castle (`org.bouncycastle:bcprov-jdk18on`) from `1.84` to `1.87` to resolve `CVE-2026-8763` (`GHSA-9pwp-9qqc-pr26`, X.509 Name Constraints bypass via trailing dot in `rfc822Name` and `URI`) and `CVE-2026-13506` (`GHSA-qp49-qgx5-5m26`, lazy ASN.1 sequence nesting-depth bypass).
+
+## v6.0.11
+
+- Update `JSch` to `2.28.9` to enforce negotiated host-key algorithms in `KeyExchange.verify`, cap server-announced remote packet sizes, apply wildcard `@revoked` and negated `known_hosts` host patterns, write `KeyPair` private keys with mode `0600`, and restore `useSubjectCredsOnly` after GSSAPI init.
+- Update ConnectBot `sshlib` (`ssh-proto`) to `0.6.11` to send SSH agent forwarding requests before opening the session channel, unblock channel writers, and validate SFTP replies.
+
+## v6.0.10
+
+- Add a SHA-256-verified prebuilt `/opt/qemu11` (`QEMU 11.1.3` + `virglrenderer` Venus socket bridge + PRoot surfaceless `egl-headless` patch) download fast-path for Ubuntu 26.04 LTS (`arm64`) in `Upgrade QEMU 11 + Virgl` and MCP `upgrade_system_vm_qemu` (`forceSourceBuild` overrides), installing only runtime shared libraries plus OVMF and `swtpm` while keeping source compilation (with Python 3.14 offline `mkvenv` wheel dependencies fixed) as the fallback on other distros (#829, thanks pixel4696).
+
+## v6.0.9
+
+- Parse OpenSSH-style `-D [bind_address:]port`, `-L`, `-R`, `-p`, `-l`, and `-N` flags in the Connections Quick Connect bar so one-off SOCKS5 and port-forwarding sessions connect without saving a profile, prompting only for the password when a username is given and showing active ephemeral forwards with a one-tap Disconnect row (#919, thanks ambergnulinux).
+- Route NetBird (`nbbridge`) TCP underlay connections (management gRPC, signal gRPC, WebSocket relay, TURN-over-TCP, and SSH JWT OIDC device-flow requests) through an outer carrier tunnel's loopback SOCKS5 listener via `Route underlay through` and `netbirdUnderlayTunnelId` when the phone is off-LAN (#876).
+- Add a built-in `Ollama` (`127.0.0.1:11434`) guest service preset in `Desktop -> Services` (`GuestServiceCatalog`) across Alpine, Arch, Debian/Ubuntu, and Void 64-bit Linux guests (#858, thanks sugerpersion and pixel4696).
+- Note higher CPU and battery consumption on QEMU-emulated foreign-architecture Linux distros in the distro picker and download confirmation dialog across all 13 locales, and clarify the initial distro selector chip before first install (#912, thanks ambergnulinux).
+
+## v6.0.8
+
+- Fix RDP Kerberos CredSSP authentication failing on the final SPNEGO `mechListMIC` check against Windows servers (`invalid MIC token sequence number: expected N but got 0`) by patching `sspi` to upstream `Devolutions/sspi-rs#772`, and scrub uppercase/lowercase Kerberos realm names from verbose logs (#920, thanks bradin-mcclelland).
+
+## v6.0.7
+
+- Add RDP Kerberos authentication inside CredSSP / NLA (SPNEGO) with automatic `_kerberos._tcp.<realm>` DNS SRV discovery on the active network (including always-on VPNs), an optional manual KDC server override, fail-closed SOCKS5 routing for in-app tunnels, and proper `TERMSRV/<hostname>` SPNs over SSH forwards (#920, thanks bradin-mcclelland).
+
+## v6.0.6
+
+- Align terminal URL visual underlines in `termlib` with `TerminalScreenState`'s cached multi-line URL grid so lines after an explicit newline (such as `/1` in `https://example.com\n/1`) are no longer underlined when tap-to-open ends the link at the newline (#791, thanks UlyssesZh).
+- Recover agent consent and presentation modal bottom sheets (`ConsentHost` and `PresentationHost`) from cancelled mid-hide animations so back-to-back prompts always animate back into view instead of appearing as a blank scrim until tapped.
+
+## v6.0.5
+
+- Coalesce non-escape multi-byte UTF-8 chunks in `InputCoalescer` alongside single-byte ASCII and CR inputs so multi-line Android keyboard clipboard pastes containing CJK or other Unicode characters land in one atomic PTY write instead of flushing mid-paste and interleaving with shell output (#911, thanks iptsh).
+
+## v6.0.4
+
+- Export `PROMPT_COMMAND` with `shopt -s checkwinsize` and a `PROMPT_SP`-style partial-line spacer (preserving `$?`) when launching custom `*bash*` executables in Android Shell profiles, and apply Haven's colored `PS1` with bash `\[...\]` non-printing delimiters when `Color prompt` is enabled without a custom `PS1` (#911, thanks iptsh).
+
+## v6.0.3
+
+- Advertise a companion `rdpdr` static channel with an initial empty `ClientDeviceListAnnounce` when RDP audio playback (`Play on device`) is enabled without a shared folder, and switch `AUDIO_PLAYBACK_DVC` and `AUDIO_PLAYBACK_LOSSY_DVC` to reusable DVC factories so Windows 10/11 can reopen the audio channel cleanly; also stream Settings `Capture logcat` directly into Android `MediaStore.Downloads` instead of shell-redirecting to `/sdcard/Download` so captured logs are no longer 0 bytes under scoped storage (#910, thanks CXwudi).
+- Run the jump host profile's SPA (`fwknop`) and port-knock `preConnect` hook before dialing jump hosts and SSH tunnel carriers (#917, #918, thanks nikmosi).
+- Emit a `PROMPT_SP`-style spacer in Haven's colored Android Shell prompt so partial-line command output wraps onto its own line before `PS1`, and update `termlib` so vertical scrollback reaches row 0 and the oldest scrollback lines while the soft keyboard is open (#911, thanks iptsh).
+- Keep failed foreign-arch Local Linux distros visible in the distro picker instead of hiding them after a failed install, so users can retry installation (#840, thanks ambergnulinux).
+- Avoid a double `v` prefix on MCP client pairing version strings, update `uniffi` to 0.33.0 and `tailscale.com` to 1.106.1, and stabilize async test timing in `ProotManagerInstallMarkerTest` and `MutinyLiveIntegrationTest`.
+
 ## v6.0.2
 
 - Fix silent RDP audio on Windows 10/11 and GNOME Remote Desktop by echoing the full wire `wPackSize` in `TrainingConfirm` per MS-RDPEA 2.2.3.2, entering `Ready` immediately after format negotiation so `SetVolume` or `Wave2` packets (including `AUDIO_PLAYBACK_LOSSY_DVC`) arriving before or without `SNDC_TRAINING` do not mute the session, and routing RDPSND diagnostics to `android_logger` (#910, thanks CXwudi).

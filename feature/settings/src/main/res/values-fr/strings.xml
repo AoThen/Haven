@@ -73,6 +73,8 @@
     <string name="settings_mouse_input_subtitle">Transmettre les taps comme clics et l\'appui long comme clic droit quand des applis comme htop, mc ou vim activent le suivi de la souris</string>
     <string name="settings_right_click_title">Appui long = clic droit</string>
     <string name="settings_right_click_subtitle">Envoyer un clic droit au terminal au lieu de sélectionner du texte. Utile pour les menus contextuels tmux</string>
+    <string name="settings_mouse_drag_title">Glisser à un doigt envoie un glisser souris</string>
+    <string name="settings_mouse_drag_subtitle">Transmettre le glisser à un doigt aux apps TUI au lieu de défiler ; utilisez deux doigts pour l’historique local</string>
     <string name="settings_standard_keyboard_title">Saisie vocale et saisie automatique</string>
     <string name="settings_standard_keyboard_subtitle">Désactive les indicateurs de clavier sécurisé (mode mot de passe, pas de suggestions). Active la saisie vocale, la saisie par glissement et la prédiction de mots — mais le clavier peut mémoriser les mots de passe saisis</string>
 
@@ -361,6 +363,8 @@
     <string name="settings_mcp_lan_subtitle_on">Activé — également accessible à &lt;device-lan-ip&gt;:8730 sur le réseau local</string>
     <string name="settings_mcp_lan_subtitle_off">Désactivé — activez pour un accès direct depuis un appareil sur le même Wi-Fi/LAN</string>
     <string name="settings_mcp_copy_url_title">Copier l\'URL du point de terminaison agent</string>
+    <string name="settings_mcp_endpoint_scope_ssh">%1$s (transféré sur %2$s)</string>
+    <string name="settings_mcp_endpoint_scope_local">%1$s (local à l’appareil)</string>
     <string name="settings_mcp_url_copied_toast">Point de terminaison copié</string>
     <string name="settings_mcp_copy_config_title">Copier la config du client MCP</string>
     <string name="settings_mcp_copy_config_subtitle">Extrait JSON standard à coller dans tout client MCP</string>
@@ -603,7 +607,7 @@ Chaque clé privée déjà stockée dans Haven devra être importée ou génér�
     <string name="settings_desktop_gesture_left_click">Clic gauche</string>
     <string name="settings_desktop_gesture_disabled">Désactivé</string>
     <string name="settings_mcp_https_title">Exposer l\'écouteur HTTPS local</string>
-    <string name="settings_mcp_https_subtitle_on">Activé — également joignable sur %1$s en boucle locale</string>
+    <string name="settings_mcp_https_subtitle_on">Activé — joignable sur %1$s en local (et transféré via MCP over SSH une fois connecté)</string>
     <string name="settings_mcp_https_subtitle_off">Désactivé — activer pour les clients MCP sur l\'appareil qui exigent https://127.0.0.1</string>
     <string name="settings_mcp_https_copy_url_title">Copier l\'URL HTTPS du point de terminaison de l\'agent</string>
     <string name="settings_mcp_https_export_ca_title">Exporter l\'autorité racine HTTPS locale (.crt)</string>
@@ -661,4 +665,14 @@ Chaque clé privée déjà stockée dans Haven devra être importée ou génér�
     <string name="settings_desktop_scroll_speed_hint">Une valeur plus élevée fait défiler plus loin à chaque geste. S\'applique quand le mode à deux doigts de la barre du bureau est réglé sur le défilement.</string>
     <string name="settings_desktop_scroll_inertia_title">Défilement avec inertie du bureau</string>
     <string name="settings_desktop_scroll_inertia_subtitle">Un geste rapide à deux doigts continue de faire défiler la page distante puis ralentit jusqu\'à l\'arrêt, comme un pavé tactile d\'ordinateur portable</string>
+    <string name="settings_agent_sign_title">Demander avant d\'utiliser une clé transférée</string>
+    <string name="settings_agent_sign_explain">Chaque fois qu\'un serveur demande à une clé transférée (transfert d\'agent) de signer, Haven vous demande d\'abord et indique quelle connexion a demandé. En arrière-plan, une notification demande. Sans réponse dans le délai d\'attente, la demande est refusée.</string>
+    <string name="settings_agent_sign_timeout_title">Délai avant refus</string>
+    <string name="settings_agent_sign_timeout_value">%1$d secondes</string>
+    <string name="settings_agent_sign_off">Désactivé (signer sans demander)</string>
+    <string name="settings_agent_sign_tap">Toucher Autoriser ou Refuser</string>
+    <string name="settings_agent_sign_biometric">Empreinte digitale ou verrouillage de l\'écran</string>
+    <string name="settings_section_tunnels">Tunnels</string>
+    <string name="settings_manage_tunnels_title">Gérer les tunnels</string>
+    <string name="settings_manage_tunnels_subtitle">Configurer les tunnels WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil et stunnel (TLS) ainsi que les proxys locaux</string>
 </resources>

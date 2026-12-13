@@ -98,6 +98,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
@@ -177,6 +178,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     openToolbarConfig: Boolean = false,
     onToolbarConfigConsumed: () -> Unit = {},
+    onManageTunnels: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val biometricEnabled by viewModel.biometricEnabled.collectAsState()
@@ -239,6 +241,10 @@ fun SettingsScreen(
     val remoteClipboardToLocal by viewModel.remoteClipboardToLocalEnabled.collectAsState()
     val sudoPromptDetectionEnabled by viewModel.sudoPromptDetectionEnabled.collectAsState()
     val sshRefuseRsa by viewModel.sshRefuseRsa.collectAsState()
+    val agentSignConfirm by viewModel.agentSignConfirm.collectAsState()
+    var showAgentSignConfirmDialog by remember { mutableStateOf(false) }
+    val agentSignTimeoutSeconds by viewModel.agentSignTimeoutSeconds.collectAsState()
+    var showAgentSignTimeoutDialog by remember { mutableStateOf(false) }
     val sshRequirePqKex by viewModel.sshRequirePqKex.collectAsState()
     val desktopInputMode by viewModel.desktopInputMode.collectAsState()
     val desktopLongPressAction by viewModel.desktopLongPressAction.collectAsState()
@@ -250,6 +256,7 @@ fun SettingsScreen(
     val gpuUseVenus by viewModel.gpuUseVenus.collectAsState()
     val bandwidthAutoSuggest by viewModel.bandwidthAutoSuggest.collectAsState()
     val terminalRightClick by viewModel.terminalRightClick.collectAsState()
+    val terminalMouseDrag by viewModel.terminalMouseDrag.collectAsState()
     val terminalSwipeArrows by viewModel.terminalSwipeArrows.collectAsState()
     val swipeArrowsExitHintVisible by viewModel.swipeArrowsExitHintVisible.collectAsState()
     val tapToPositionCursorOnPrompt by viewModel.terminalTapToPositionCursor.collectAsState()
@@ -258,7 +265,7 @@ fun SettingsScreen(
     val rawKeyboardMode by viewModel.rawKeyboardMode.collectAsState()
     val keyboardCustomMode by viewModel.keyboardCustomMode.collectAsState()
     val interceptCtrlShiftV by viewModel.interceptCtrlShiftV.collectAsState()
-    val reflowTerminalOnKeyboard by viewModel.reflowTerminalOnKeyboard.collectAsState()
+    val terminalKeyboardReflowMode by viewModel.terminalKeyboardReflowMode.collectAsState()
     val terminalTabTitlesFollowSession by viewModel.terminalTabTitlesFollowSession.collectAsState()
     val terminalInlineImages by viewModel.terminalInlineImages.collectAsState()
     val terminalShortcutToolbar by viewModel.terminalShortcutToolbar.collectAsState()
@@ -575,6 +582,7 @@ fun SettingsScreen(
         androidx.compose.runtime.mutableStateListOf(
             false, false, false, false, false, false, false, false, false, false,
             false, // [10] AI agent (MCP)
+            false, // [11] Tunnels
         )
     }
     Column(modifier = Modifier.fillMaxSize()) {
@@ -620,6 +628,20 @@ fun SettingsScreen(
             checked = sudoPromptDetectionEnabled,
             onCheckedChange = viewModel::setSudoPromptDetectionEnabled,
         )
+        SettingsItem(
+            icon = Icons.Filled.Fingerprint,
+            title = stringResource(R.string.settings_agent_sign_title),
+            subtitle = agentSignConfirmLabel(agentSignConfirm),
+            onClick = { showAgentSignConfirmDialog = true },
+        )
+        if (agentSignConfirm != UserPreferencesRepository.AgentSignConfirm.OFF) {
+            SettingsItem(
+                icon = Icons.Filled.Timer,
+                title = stringResource(R.string.settings_agent_sign_timeout_title),
+                subtitle = stringResource(R.string.settings_agent_sign_timeout_value, agentSignTimeoutSeconds),
+                onClick = { showAgentSignTimeoutDialog = true },
+            )
+        }
         SettingsToggleItem(
             icon = Icons.Filled.Shield,
             title = stringResource(R.string.settings_ssh_refuse_rsa_title),
@@ -934,6 +956,13 @@ fun SettingsScreen(
         )
         SettingsToggleItem(
             icon = Icons.Filled.Terminal,
+            title = stringResource(R.string.settings_mouse_drag_title),
+            subtitle = stringResource(R.string.settings_mouse_drag_subtitle),
+            checked = terminalMouseDrag,
+            onCheckedChange = viewModel::setTerminalMouseDrag,
+        )
+        SettingsToggleItem(
+            icon = Icons.Filled.Terminal,
             title = stringResource(R.string.settings_tap_to_position_title),
             subtitle = stringResource(R.string.settings_tap_to_position_subtitle),
             checked = tapToPositionCursorOnPrompt,
@@ -977,12 +1006,14 @@ fun SettingsScreen(
             checked = hideNavBarInTerminal,
             onCheckedChange = viewModel::setHideNavBarInTerminal,
         )
-        SettingsToggleItem(
+        SettingsChipsItem(
             icon = Icons.Filled.Keyboard,
             title = stringResource(R.string.settings_reflow_on_keyboard_title),
             subtitle = stringResource(R.string.settings_reflow_on_keyboard_subtitle),
-            checked = reflowTerminalOnKeyboard,
-            onCheckedChange = viewModel::setReflowTerminalOnKeyboard,
+            options = UserPreferencesRepository.TerminalKeyboardReflowMode.entries,
+            selected = terminalKeyboardReflowMode,
+            label = { mode -> stringResource(keyboardReflowModeLabel(mode)) },
+            onChange = viewModel::setTerminalKeyboardReflowMode,
         )
         SettingsToggleItem(
             icon = Icons.Filled.Label,
@@ -1187,6 +1218,20 @@ fun SettingsScreen(
         )
 
         }
+        if (onManageTunnels != null) {
+            CollapsibleSettingsSection(
+                stringResource(R.string.settings_section_tunnels),
+                settingsExpanded[11],
+                { settingsExpanded[11] = !settingsExpanded[11] },
+            ) {
+                SettingsItem(
+                    icon = Icons.Filled.VpnLock,
+                    title = stringResource(R.string.settings_manage_tunnels_title),
+                    subtitle = stringResource(R.string.settings_manage_tunnels_subtitle),
+                    onClick = onManageTunnels,
+                )
+            }
+        }
         CollapsibleSettingsSection(stringResource(R.string.settings_section_diagnostics), settingsExpanded[6], { settingsExpanded[6] = !settingsExpanded[6] }) {
         SettingsToggleItem(
             icon = Icons.Filled.History,
@@ -1257,7 +1302,7 @@ fun SettingsScreen(
                         capturing = false
                         Toast.makeText(context, logcatSavedMsg, Toast.LENGTH_SHORT).show()
                     } else {
-                        capturing = helper.startLogcatCapture()
+                        capturing = helper.startLogcatCapture(context)
                         if (capturing) {
                             Toast.makeText(context, logcatStartedMsg, Toast.LENGTH_SHORT).show()
                         } else {
@@ -1478,8 +1523,13 @@ fun SettingsScreen(
             // says what's actually open, so "why isn't MCP reaching my
             // laptop" has an answer without checking logs.
             val nearCarrierStatus by viewModel.mcpNearCarrierStatus.collectAsState()
+            val mcpHttpsEnabled by viewModel.mcpHttpsEnabled.collectAsState()
             nearCarrierStatus.profileLabel?.let { label ->
-                val nearUrl = "http://127.0.0.1:${nearCarrierStatus.remotePort}/mcp"
+                val nearUrl = if (mcpHttpsEnabled && nearCarrierStatus.remoteHttpsPort != null) {
+                    "https://127.0.0.1:${nearCarrierStatus.remoteHttpsPort}/mcp"
+                } else {
+                    "http://127.0.0.1:${nearCarrierStatus.remotePort}/mcp"
+                }
                 Text(
                     text = if (nearCarrierStatus.active) {
                         "${stringResource(R.string.settings_reverse_tunnel_status_active, label)} ($nearUrl)"
@@ -1581,9 +1631,9 @@ fun SettingsScreen(
                 onCheckedChange = viewModel::setMcpLanBindEnabled,
             )
 
-            // Local HTTPS loopback listener (#735): for on-device MCP clients
-            // (e.g. OPPO XiaoBu Next) that reject plain HTTP even on 127.0.0.1.
-            val mcpHttpsEnabled by viewModel.mcpHttpsEnabled.collectAsState()
+            // Local HTTPS loopback listener (#735, #926): for on-device MCP
+            // clients (e.g. OPPO XiaoBu Next) that reject plain HTTP even on
+            // 127.0.0.1, and forwarded over MCP over SSH when connected.
             val mcpHttpsEndpointUrl by viewModel.mcpHttpsEndpointUrl.collectAsState()
             val mcpTlsSummary by viewModel.mcpTlsSummary.collectAsState()
             LaunchedEffect(mcpHttpsEnabled) {
@@ -1670,23 +1720,35 @@ fun SettingsScreen(
             )
             McpPairingLockAndMutinyPeersSection(viewModel = viewModel)
 
-            // Endpoint URL is always the canonical port range start —
-            // the server binds to the first free port in 8730..8739
-            val endpointUrl = "http://127.0.0.1:8730/mcp"
-            val mcpConfigJson = """
-                {
-                  "mcpServers": {
-                    "haven": {
-                      "type": "http",
-                      "url": "$endpointUrl"
-                    }
-                  }
-                }
-            """.trimIndent()
+            // Resolve the active reachable MCP endpoint (#926): SSH reverse
+            // forward (actual remotePort) -> WireGuard/tunnel -> Wi-Fi/LAN ->
+            // device-local HTTPS -> bound device-local HTTP loopback.
+            val mcpTunnelEndpointUrl by viewModel.mcpTunnelEndpointUrl.collectAsState()
+            val mcpLanEndpointUrl by viewModel.mcpLanEndpointUrl.collectAsState()
+            val mcpLocalEndpointUrl by viewModel.mcpLocalEndpointUrl.collectAsState()
+            val activeMcpEndpoint = sh.haven.core.data.agent.resolveActiveMcpEndpoint(
+                nearCarrier = nearCarrierStatus,
+                tunnelUrl = mcpTunnelEndpointUrl.takeIf { mcpWireguardEnabled },
+                lanUrl = mcpLanEndpointUrl.takeIf { mcpLanBindEnabled },
+                httpsUrl = effectiveHttpsUrl.takeIf { mcpHttpsEnabled },
+                localUrl = mcpLocalEndpointUrl,
+            )
+            val endpointUrl = activeMcpEndpoint.url
+            val endpointSubtitle = when (activeMcpEndpoint.transport) {
+                sh.haven.core.data.agent.McpClientTransport.SSH_FORWARD ->
+                    activeMcpEndpoint.sshProfileLabel?.let {
+                        stringResource(R.string.settings_mcp_endpoint_scope_ssh, endpointUrl, it)
+                    } ?: endpointUrl
+                sh.haven.core.data.agent.McpClientTransport.DEVICE_LOCAL_HTTP,
+                sh.haven.core.data.agent.McpClientTransport.DEVICE_LOCAL_HTTPS ->
+                    stringResource(R.string.settings_mcp_endpoint_scope_local, endpointUrl)
+                else -> endpointUrl
+            }
+            val mcpConfigJson = sh.haven.core.data.agent.buildMcpClientConfigJson(endpointUrl)
             SettingsItem(
                 icon = Icons.Filled.ContentCopy,
                 title = stringResource(R.string.settings_mcp_copy_url_title),
-                subtitle = endpointUrl,
+                subtitle = endpointSubtitle,
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                         as? android.content.ClipboardManager
@@ -1699,7 +1761,7 @@ fun SettingsScreen(
             SettingsItem(
                 icon = Icons.Filled.ContentCopy,
                 title = stringResource(R.string.settings_mcp_copy_config_title),
-                subtitle = stringResource(R.string.settings_mcp_copy_config_subtitle),
+                subtitle = "${stringResource(R.string.settings_mcp_copy_config_subtitle)} ($endpointSubtitle)",
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                         as? android.content.ClipboardManager
@@ -2351,6 +2413,78 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showSshKeyResetDialog = false }) {
                     Text(stringResource(R.string.settings_credential_reset_cancel))
+                }
+            },
+        )
+    }
+
+    if (showAgentSignConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showAgentSignConfirmDialog = false },
+            title = { Text(stringResource(R.string.settings_agent_sign_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.settings_agent_sign_explain))
+                    // Fingerprint needs a screen lock or enrolled biometric (same
+                    // check as App Lock); keep it listed if it is already chosen.
+                    UserPreferencesRepository.AgentSignConfirm.entries.filter { mode ->
+                        mode != UserPreferencesRepository.AgentSignConfirm.BIOMETRIC ||
+                            viewModel.biometricAvailable || agentSignConfirm == mode
+                    }.forEach { mode ->
+                        ListItem(
+                            modifier = Modifier.clickable {
+                                viewModel.setAgentSignConfirm(mode)
+                                showAgentSignConfirmDialog = false
+                            },
+                            headlineContent = { Text(agentSignConfirmLabel(mode)) },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = agentSignConfirm == mode,
+                                    onClick = null,
+                                )
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAgentSignConfirmDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    if (showAgentSignTimeoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAgentSignTimeoutDialog = false },
+            title = { Text(stringResource(R.string.settings_agent_sign_timeout_title)) },
+            text = {
+                Column {
+                    UserPreferencesRepository.AGENT_SIGN_TIMEOUTS.forEach { seconds ->
+                        ListItem(
+                            modifier = Modifier.clickable {
+                                viewModel.setAgentSignTimeoutSeconds(seconds)
+                                showAgentSignTimeoutDialog = false
+                            },
+                            headlineContent = {
+                                Text(stringResource(R.string.settings_agent_sign_timeout_value, seconds))
+                            },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = agentSignTimeoutSeconds == seconds,
+                                    onClick = null,
+                                )
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAgentSignTimeoutDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -3317,6 +3451,17 @@ private fun NavigationTabsDialog(
     )
 }
 
+/** Localized label for the "Ask before forwarded key use" choice. */
+@Composable
+private fun agentSignConfirmLabel(mode: UserPreferencesRepository.AgentSignConfirm): String =
+    stringResource(
+        when (mode) {
+            UserPreferencesRepository.AgentSignConfirm.OFF -> R.string.settings_agent_sign_off
+            UserPreferencesRepository.AgentSignConfirm.TAP -> R.string.settings_agent_sign_tap
+            UserPreferencesRepository.AgentSignConfirm.BIOMETRIC -> R.string.settings_agent_sign_biometric
+        },
+    )
+
 /**
  * The trailing Auto / Show / Hide picker for a configurable tab. Three icon
  * buttons (no words — the trailing slot is narrow on small screens). Updates
@@ -4135,6 +4280,13 @@ private fun shortcutToolbarLabel(mode: UserPreferencesRepository.TerminalShortcu
     UserPreferencesRepository.TerminalShortcutToolbar.SHOW -> R.string.settings_shortcut_toolbar_show
     UserPreferencesRepository.TerminalShortcutToolbar.AUTO -> R.string.settings_shortcut_toolbar_auto
     UserPreferencesRepository.TerminalShortcutToolbar.HIDE -> R.string.settings_shortcut_toolbar_hide
+}
+
+@androidx.annotation.StringRes
+private fun keyboardReflowModeLabel(mode: UserPreferencesRepository.TerminalKeyboardReflowMode): Int = when (mode) {
+    UserPreferencesRepository.TerminalKeyboardReflowMode.OFF -> R.string.settings_inline_images_off
+    UserPreferencesRepository.TerminalKeyboardReflowMode.AUTO -> R.string.settings_shortcut_toolbar_auto
+    UserPreferencesRepository.TerminalKeyboardReflowMode.ALWAYS -> R.string.settings_inline_images_always
 }
 
 /** Assignment for a key in the toolbar config dialog. */

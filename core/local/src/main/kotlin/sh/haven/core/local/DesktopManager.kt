@@ -212,13 +212,13 @@ class DesktopManager @Inject constructor(
                 // per-DE process spawner is dispatched on launch type.
                 //
                 // Migrate a superseded Haven config first (e.g. the
-                // fuzzel→foot autostart swap, #162) so existing installs
+                // fuzzel→foot autostart swap, #162 / #840) so existing installs
                 // with a frozen write-if-absent config pick up the fix on
                 // the next start rather than only on a fresh install.
                 prootManager.migrateDesktopConfigs(de)
             }
             is LaunchSpec.X11Vnc -> {
-                // Falls through to the X11/VNC launch below.
+                prootManager.migrateDesktopConfigs(de)
             }
         }
 
@@ -925,6 +925,8 @@ class DesktopManager @Inject constructor(
             "TMPDIR=/tmp",
             "XDG_RUNTIME_DIR=/tmp",
             "${ShizukuBridgeProtocol.SOCKET_ENV_VAR}=${ShizukuBridgeProtocol.GUEST_SOCKET_PATH}",
+            "${OciBridgeProtocol.SOCKET_ENV_VAR}=${OciBridgeProtocol.GUEST_SOCKET_PATH}",
+            "${OciBridgeProtocol.DISTRO_ENV_VAR}=${prootManager.activeDistroId}",
             "XDG_DATA_HOME=${guestUser.home}/.local/share",
             "XDG_DATA_DIRS=/usr/local/share:/usr/share",
             "XDG_CONFIG_HOME=${guestUser.home}/.config",
@@ -1063,6 +1065,7 @@ class DesktopManager @Inject constructor(
                     add(prootManager.selinuxMaskBind(rootfsDir))
                     add("${context.cacheDir.absolutePath}:/tmp")
                     addAll(prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false))
+                    addAll(prootManager.ociGuestBindArgs(rootfsDir, longForm = false))
                     prootManager.deviceModelDevicetreeBind()?.let(::add)
                     addAll(prootManager.androidSystemBindArgs(longForm = false))
                     addAll(prootManager.storageBindShortArgs())
@@ -1115,6 +1118,7 @@ class DesktopManager @Inject constructor(
             "-b", "${prootManager.ensureDevShm()}:/dev/shm",
             "-b", "${context.cacheDir.absolutePath}:/tmp",
             *prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false),
+            *prootManager.ociGuestBindArgs(rootfsDir, longForm = false),
             // #304: surface the device model at the devicetree path fastfetch reads.
             *(prootManager.deviceModelDevicetreeBind()?.let { arrayOf("-b", it) } ?: emptyArray()),
             // #304 part 2: optionally expose Android's system partitions (opt-in).
@@ -1326,7 +1330,7 @@ class DesktopManager @Inject constructor(
             // real Android app uid owns the rootfs, so the guest can write.
             append("grep -q ':x:${guestUser.uid}:' /etc/passwd 2>/dev/null || echo '${guestUser.username}:x:${guestUser.uid}:${guestUser.gid}:Haven:${guestUser.home}:/bin/bash' >> /etc/passwd ; ")
             append("grep -q ':x:${guestUser.gid}:' /etc/group 2>/dev/null || echo '${guestUser.username}:x:${guestUser.gid}:' >> /etc/group ; ")
-            append("mkdir -p $xdgInProot ; chmod 700 $xdgInProot ; ")
+            append("mkdir -p $xdgInProot ${guestUser.home}/.cache ${guestUser.home}/.config ; chmod 700 $xdgInProot ; ")
             append("export XDG_RUNTIME_DIR=$xdgInProot ; ")
             append("export HOME=${guestUser.home} ; ")
             append("export USER=${guestUser.username} ; ")
@@ -1438,6 +1442,7 @@ class DesktopManager @Inject constructor(
                     add(prootManager.selinuxMaskBind(rootfsDir))
                     add("${context.cacheDir.absolutePath}:/tmp")
                     addAll(prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false))
+                    addAll(prootManager.ociGuestBindArgs(rootfsDir, longForm = false))
                     prootManager.deviceModelDevicetreeBind()?.let(::add)
                     addAll(prootManager.androidSystemBindArgs(longForm = false))
                     addAll(prootManager.storageBindShortArgs())
@@ -1458,6 +1463,7 @@ class DesktopManager @Inject constructor(
 
         val prootArgs = mutableListOf(
             prootBin, "-i", "${guestUser.uid}:${guestUser.gid}", "--kernel-release=6.2.1", "--link2symlink", "--sysvipc",
+            "--kill-on-exit",
             // #325: foreign-arch rootfs runs through the bundled qemu-user loader.
             *prootManager.qemuUserArgs(prootManager.activeDistroId).toTypedArray(),
             *netPolicy.toTypedArray(),
@@ -1477,6 +1483,7 @@ class DesktopManager @Inject constructor(
             "-b", "${context.cacheDir.absolutePath}:/tmp",
             "-b", "${devShmHost.absolutePath}:/dev/shm",
             *prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false),
+            *prootManager.ociGuestBindArgs(rootfsDir, longForm = false),
             // #304: surface the device model at the devicetree path fastfetch reads.
             *(prootManager.deviceModelDevicetreeBind()?.let { arrayOf("-b", it) } ?: emptyArray()),
             // #304 part 2: optionally expose Android's system partitions (opt-in).
@@ -2021,6 +2028,7 @@ class DesktopManager @Inject constructor(
                 "-b", "${context.cacheDir.absolutePath}:/tmp",
                 "-b", "${xdgDir.absolutePath}:/tmp/xdg-runtime",
                 *prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false),
+                *prootManager.ociGuestBindArgs(rootfsDir, longForm = false),
                 // #304: surface the device model at the devicetree path fastfetch reads.
                 *(prootManager.deviceModelDevicetreeBind()?.let { arrayOf("-b", it) } ?: emptyArray()),
                 // #304 part 2: optionally expose Android's system partitions (opt-in).

@@ -17,6 +17,7 @@ import sh.haven.core.ssh.sftp.SftpWriteMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,6 +46,25 @@ import sh.haven.core.data.preferences.UserPreferencesRepository
 import sh.haven.core.data.repository.ConnectionLogRepository
 import sh.haven.core.data.repository.ConnectionRepository
 import sh.haven.core.et.EtSessionManager
+import sh.haven.core.local.LocalSessionManager
+import sh.haven.core.local.ProotManager
+import sh.haven.core.local.proot.ArchiveFormat
+import sh.haven.core.local.proot.ArchiveRoute
+import sh.haven.core.local.proot.ArchiveRouteBlock
+import sh.haven.core.local.proot.GuestToolCatalog
+import sh.haven.core.local.proot.PackageFamily
+import sh.haven.core.local.proot.SevenZipListOutcome
+import sh.haven.core.local.proot.ZipEntryClassification
+import sh.haven.core.local.proot.ZipEntryInfo
+import sh.haven.core.local.proot.ZipExtractOutcome
+import sh.haven.core.local.proot.ZipNameEncoding
+import sh.haven.core.local.proot.buildToolPackInstallScript
+import sh.haven.core.local.proot.detectArchiveFormat
+import sh.haven.core.local.proot.extract7zSafely
+import sh.haven.core.local.proot.extractZipSafely
+import sh.haven.core.local.proot.list7zEntries
+import sh.haven.core.local.proot.listZipEntries
+import sh.haven.core.local.proot.routeArchive
 import sh.haven.core.mosh.MoshSessionManager
 import sh.haven.core.rclone.RcloneClient
 import sh.haven.core.rclone.RcloneSessionManager
@@ -56,6 +76,9 @@ import sh.haven.core.smb.SmbSessionManager
 import sh.haven.core.ssh.SshClient
 import sh.haven.core.ssh.SshSessionManager
 import sh.haven.core.ssh.SshSessionManager.SessionState
+import sh.haven.feature.archive.ArchiveEntryUi
+import sh.haven.feature.archive.ArchiveExtractionUiState
+import sh.haven.feature.archive.ArchiveListPhase
 import sh.haven.feature.sftp.transport.FileBackend
 import sh.haven.feature.sftp.transport.LocalFileBackend
 import sh.haven.feature.sftp.transport.RcloneFileBackend
@@ -79,6 +102,14 @@ private const val QUEUE_RETRY_ATTEMPTS = 3
 
 /** First backoff in ms between retries; doubled each attempt (1s / 2s / 4s). */
 private const val QUEUE_RETRY_BACKOFF_MS = 1_000L
+
+/** #959 step 8 — guest-tool install budget: package-manager downloads inside
+ *  proot are slow on a phone; 10 minutes is generous without hanging forever. */
+private const val GUEST_TOOL_INSTALL_TIMEOUT_MS = 600_000L
+
+/** #959 step 8 — guest extraction budget: a large archive through 7z/unar in
+ *  proot; 30 minutes covers anything the Files tab realistically holds. */
+private const val GUEST_EXTRACT_TIMEOUT_MS = 1_800_000L
 
 data class SftpEntry(
     val name: String,
@@ -238,6 +269,7 @@ class SftpViewModel @Inject constructor(
     private val chatAttachBroker: sh.haven.core.data.attach.ChatAttachBroker,
     private val servedFileTracker: sh.haven.core.data.agent.ServedFileTracker,
     private val rootFsClient: sh.haven.feature.sftp.root.RootFsClient,
+    private val localSessionManager: LocalSessionManager,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -396,6 +428,34 @@ class SftpViewModel @Inject constructor(
                             permissions = "",
                         )
                         openInEditor(entry)
+                    }
+                    is sh.haven.core.data.agent.AgentUiCommand.OpenArchiveExtraction -> {
+                        if (command.profileId == ROOT_PROFILE_ID) return
+                        if (_activeProfileId.value != command.profileId) {
+                            // Pass the archive's parent INTO selectProfile (the
+                            // NavigateToSftpPath pattern) so closing the overlay
+                            // lands next to the file, not on the profile home.
+                            val parent = command.path.substringBeforeLast('/', "")
+                            selectProfile(
+                                command.profileId,
+                                initialPath = if (parent.isEmpty()) "/" else parent,
+                            )
+                        }
+                        // Synthetic entry like the OpenInEditor branch — the
+                        // listing sniffs the real header on open, and the
+                        // local-profile gate inside openArchiveExtraction
+                        // keeps non-local commands from reaching it.
+                        val name = command.path.substringAfterLast('/')
+                            .ifEmpty { command.path }
+                        val entry = SftpEntry(
+                            name = name,
+                            path = command.path,
+                            isDirectory = false,
+                            size = 0L,
+                            modifiedTime = 0L,
+                            permissions = "",
+                        )
+                        openArchiveExtraction(entry)
                     }
                     is sh.haven.core.data.agent.AgentUiCommand.EncryptFile -> {
                         if (command.profileId == ROOT_PROFILE_ID) return
@@ -895,6 +955,441 @@ class SftpViewModel @Inject constructor(
         _editorFile.value = EditorFileState.Closed
         editorEntry = null
     }
+
+    // region: #959 archive extraction
+
+    /**
+     * #959 Part B — the Files-tab archive overlay. State is owned here
+     * following the [EditorFileState] pattern; the screen renders
+     * [sh.haven.feature.archive.ExtractScreen] while this is non-null.
+     */
+    private val _archiveExtraction = MutableStateFlow<ArchiveExtractionUiState?>(null)
+    val archiveExtraction: StateFlow<ArchiveExtractionUiState?> = _archiveExtraction.asStateFlow()
+
+    /**
+     * Internal seam: listing/extraction is blocking file I/O that runs on
+     * [Dispatchers.IO] in production; unit tests swap in a test dispatcher
+     * (backendOverride precedent).
+     */
+    @VisibleForTesting
+    internal var archiveIoDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    /**
+     * #959 step 8 — ProotManager is not directly injectable (LocalSessionManager
+     * builds it for the local-session stack), so the guest archive path goes
+     * through it the same way DesktopViewModel does.
+     */
+    private val prootManager: ProotManager get() = localSessionManager.prootManager
+
+    /** True when the current listing was routed to the guest tools; cleared on
+     *  open/close and re-decided on every listing pass. */
+    private var archiveGuestRoute: Boolean = false
+
+    /**
+     * Test seam replacing the shared-storage path check: TemporaryFolder paths
+     * are never under /storage/, so guest-route tests stub this true
+     * (backendOverride precedent). Null in production = real path check.
+     */
+    @VisibleForTesting
+    internal var guestStoragePathVisibleOverride: Boolean? = null
+
+    private var archiveEntry: SftpEntry? = null
+
+    /**
+     * #959 step 8 — what the guest can do for this archive's distro, probed
+     * once per listing pass. [NoDistro]: no rootfs installed. [Incompatible]:
+     * the distro's family has no package list for the archive tools.
+     * [Installable]: the catalog can install them. [Ready]: at least one tool
+     * binary is already in the rootfs.
+     */
+    private sealed interface GuestToolsGate {
+        data object NoDistro : GuestToolsGate
+        data object Incompatible : GuestToolsGate
+        data object Installable : GuestToolsGate
+        data class Ready(val family: PackageFamily, val has7z: Boolean, val hasUnar: Boolean) : GuestToolsGate
+    }
+
+    private fun probeGuestToolsGate(): GuestToolsGate {
+        if (!prootManager.isRootfsInstalled) return GuestToolsGate.NoDistro
+        val family = prootManager.activeDistro.family
+        if (!GuestToolCatalog.ARCHIVE_TOOLS.packages.containsKey(family)) return GuestToolsGate.Incompatible
+        val rootfs = prootManager.activeRootfsDir
+        val has7z = GuestToolCatalog.ARCHIVE_TOOLS.isToolPresent(rootfs, "7z")
+        val hasUnar = GuestToolCatalog.ARCHIVE_TOOLS.isToolPresent(rootfs, "unar")
+        return if (has7z || hasUnar) GuestToolsGate.Ready(family, has7z, hasUnar) else GuestToolsGate.Installable
+    }
+
+    /** The guest sees the same path only when the share toggle is on AND the
+     *  proot storage binds expose it verbatim (see [isGuestVisiblePath]). */
+    private fun isGuestStorageVisible(path: String): Boolean =
+        prootManager.shareStorageWithGuest &&
+            (guestStoragePathVisibleOverride ?: isGuestVisiblePath(path))
+
+    /** ZipCrypto / header-encrypted 7z routes: the guest 7z binary handles both. */
+    private fun sevenZipGuestAvailable(gate: GuestToolsGate, path: String): Boolean =
+        gate is GuestToolsGate.Ready && gate.has7z && isGuestStorageVisible(path)
+
+    /** RAR routes additionally need a family whose package list carries unar. */
+    private fun rarGuestAvailable(gate: GuestToolsGate, path: String): Boolean =
+        gate is GuestToolsGate.Ready && gate.hasUnar &&
+            GuestToolCatalog.ARCHIVE_TOOLS.supportsRar(gate.family) &&
+            isGuestStorageVisible(path)
+
+    /**
+     * Open the extraction overlay for [entry]. Guarded to local profiles and
+     * archive-looking names; the format is then sniffed authoritatively from
+     * the file header — the extension gate only decides whether the menu item
+     * appears (the listing does no per-row disk I/O).
+     */
+    fun openArchiveExtraction(entry: SftpEntry) {
+        if (entry.isDirectory) return
+        if (!isLocalProfile()) return
+        if (!isArchiveFileName(entry.name)) return
+        archiveEntry = entry
+        archiveGuestRoute = false
+        _archiveExtraction.value = ArchiveExtractionUiState(
+            archiveName = entry.name,
+            destinationPath = previewExtractDestination(entry.path),
+        )
+        listArchiveEntries(entry)
+    }
+
+    private fun isArchiveFileName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".zip") || lower.endsWith(".7z") || lower.endsWith(".rar")
+    }
+
+    /** Sibling `<name>-extracted/` preview for the destination row. */
+    private fun previewExtractDestination(path: String): String {
+        val file = java.io.File(path)
+        val parent = file.absoluteFile.parentFile ?: return ""
+        return java.io.File(parent, "${file.nameWithoutExtension}-extracted").path
+    }
+
+    /**
+     * Sniff the format, list entries, and route — on [archiveIoDispatcher].
+     * Routing decisions come from [routeArchive] with the guest-tool gate
+     * probed first (#959 step 8): guest-routable archives (RAR, ZipCrypto
+     * zips, header-encrypted 7z) set [archiveGuestRoute] and show the
+     * password field; unroutable ones surface the localized block message
+     * plus the guest-tool Install affordance when the distro can serve it.
+     */
+    private fun listArchiveEntries(entry: SftpEntry, encoding: ZipNameEncoding = ZipNameEncoding.CP437) {
+        viewModelScope.launch(archiveIoDispatcher) {
+            val file = java.io.File(entry.path)
+            try {
+                val gate = probeGuestToolsGate()
+                archiveGuestRoute = false
+                var showPasswordHint = false
+                val phase: ArchiveListPhase
+                var routeBlock: ArchiveRouteBlock? = null
+                when (val format = detectArchiveFormat(file)) {
+                    ArchiveFormat.ZIP -> {
+                        // ZipFormatException is internal to core:local — the
+                        // outer catch handles it generically.
+                        val entries = listZipEntries(file, encoding)
+                        val decision = routeArchive(
+                            ArchiveFormat.ZIP,
+                            zipHasZipCrypto = entries.any { it.classification == ZipEntryClassification.ZIP_CRYPTO },
+                            guestArchiveToolsAvailable = sevenZipGuestAvailable(gate, entry.path),
+                        )
+                        routeBlock = decision.blockedBy
+                        phase = when (decision.route) {
+                            ArchiveRoute.NATIVE -> ArchiveListPhase.Loaded(entries.map { it.toArchiveEntryUi() })
+                            ArchiveRoute.GUEST -> {
+                                // Guest 7z reads the WHOLE archive (a partial
+                                // native extraction would silently skip the
+                                // crypto entries): list natively for display,
+                                // ask for the password.
+                                archiveGuestRoute = true
+                                showPasswordHint = true
+                                ArchiveListPhase.Loaded(entries.map { it.toArchiveEntryUi() })
+                            }
+                            ArchiveRoute.NONE -> ArchiveListPhase.Loaded(emptyList())
+                        }
+                    }
+                    ArchiveFormat.SEVEN_ZIP -> {
+                        phase = when (val outcome = list7zEntries(file)) {
+                            is SevenZipListOutcome.Success -> {
+                                routeBlock = routeArchive(ArchiveFormat.SEVEN_ZIP).blockedBy
+                                ArchiveListPhase.Loaded(
+                                    outcome.entries.map {
+                                        ArchiveEntryUi(it.name, it.size, it.isDirectory, encrypted = false)
+                                    },
+                                )
+                            }
+                            SevenZipListOutcome.HeaderEncrypted -> {
+                                val decision = routeArchive(
+                                    ArchiveFormat.SEVEN_ZIP,
+                                    sevenZipHeaderEncrypted = true,
+                                    guestArchiveToolsAvailable = sevenZipGuestAvailable(gate, entry.path),
+                                )
+                                routeBlock = decision.blockedBy
+                                if (decision.route == ArchiveRoute.GUEST) {
+                                    archiveGuestRoute = true
+                                    showPasswordHint = true
+                                    ArchiveListPhase.GuestOnly
+                                } else {
+                                    ArchiveListPhase.Loaded(emptyList())
+                                }
+                            }
+                            is SevenZipListOutcome.Failure -> ArchiveListPhase.Failed(outcome.reason)
+                        }
+                    }
+                    ArchiveFormat.RAR -> {
+                        val decision = routeArchive(
+                            ArchiveFormat.RAR,
+                            guestArchiveToolsAvailable = rarGuestAvailable(gate, entry.path),
+                        )
+                        routeBlock = decision.blockedBy
+                        phase = if (decision.route == ArchiveRoute.GUEST) {
+                            archiveGuestRoute = true
+                            showPasswordHint = true
+                            ArchiveListPhase.GuestOnly
+                        } else {
+                            ArchiveListPhase.Loaded(emptyList())
+                        }
+                    }
+                    null -> phase = ArchiveListPhase.Failed("Not a supported archive format")
+                }
+                val previous = _archiveExtraction.value
+                val blocked = routeBlock != null
+                _archiveExtraction.value = ArchiveExtractionUiState(
+                    archiveName = entry.name,
+                    listPhase = phase,
+                    destinationPath = previewExtractDestination(entry.path),
+                    password = previous?.password ?: "",
+                    showPassword = showPasswordHint || (previous?.showPassword ?: false),
+                    selectedEncoding = encoding,
+                    routeBlock = routeBlock,
+                    guestToolsInstallable = blocked && gate is GuestToolsGate.Installable,
+                    guestToolsUnsupported = blocked &&
+                        gate !is GuestToolsGate.Installable &&
+                        gate !is GuestToolsGate.NoDistro,
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _archiveExtraction.value = _archiveExtraction.value?.copy(
+                    listPhase = ArchiveListPhase.Failed(e.message ?: "Could not read the archive"),
+                )
+            }
+        }
+    }
+
+    private fun ZipEntryInfo.toArchiveEntryUi() = ArchiveEntryUi(
+        name = name,
+        sizeBytes = uncompressedSize,
+        isDirectory = isDirectory,
+        encrypted = classification != ZipEntryClassification.PLAIN,
+    )
+
+    fun onArchivePasswordChange(password: String) {
+        _archiveExtraction.value = _archiveExtraction.value?.copy(password = password)
+    }
+
+    /** Re-list with a different name encoding (display-only; extraction keeps byte-transparent decoding). */
+    fun onArchiveEncodingChange(encoding: ZipNameEncoding) {
+        val entry = archiveEntry ?: return
+        listArchiveEntries(entry, encoding)
+    }
+
+    /**
+     * Extract on [archiveIoDispatcher] into a fresh sibling `<name>-extracted/`
+     * directory (collision suffixes -2, -3, …). WinZip AES entries come back
+     * as [ZipExtractOutcome.NeedsPassword] — the overlay flips to show the
+     * password field and the user retries. 7z has no content encryption, so
+     * [extract7zSafely] takes no password. Guest-routed archives (#959 step 8)
+     * skip the native readers entirely and run the guest tools instead.
+     */
+    fun extractArchive() {
+        val state = _archiveExtraction.value ?: return
+        if (state.isExtracting || state.routeBlock != null) return
+        if (state.listPhase !is ArchiveListPhase.Loaded && state.listPhase != ArchiveListPhase.GuestOnly) return
+        val entry = archiveEntry ?: return
+        _archiveExtraction.value = state.copy(isExtracting = true, failureReason = null)
+        viewModelScope.launch(archiveIoDispatcher) {
+            val file = java.io.File(entry.path)
+            try {
+                val dest = uniqueExtractDestination(file)
+                if (archiveGuestRoute) {
+                    extractViaGuestTools(file, dest, state.password)
+                    return@launch
+                }
+                val outcome = when (detectArchiveFormat(file)) {
+                    ArchiveFormat.SEVEN_ZIP -> extract7zSafely(file, dest)
+                    else -> extractZipSafely(
+                        zip = file,
+                        targetDir = dest,
+                        password = state.password.ifBlank { null },
+                    )
+                }
+                _archiveExtraction.value = when (outcome) {
+                    is ZipExtractOutcome.Success -> _archiveExtraction.value?.copy(
+                        isExtracting = false,
+                        extractedTo = dest.path,
+                        failureReason = null,
+                    )
+                    is ZipExtractOutcome.NeedsPassword -> _archiveExtraction.value?.copy(
+                        isExtracting = false,
+                        showPassword = true,
+                    )
+                    is ZipExtractOutcome.Failure -> _archiveExtraction.value?.copy(
+                        isExtracting = false,
+                        failureReason = outcome.reason,
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _archiveExtraction.value = _archiveExtraction.value?.copy(
+                    isExtracting = false,
+                    failureReason = e.message ?: "Extraction failed",
+                )
+            }
+        }
+    }
+
+    /**
+     * Sibling `<name>-extracted/`; appends -2, -3, … when it already exists.
+     * ShareIntakeNames lives in the app module and is not importable here, so
+     * the collision loop is reimplemented (plan §step 6).
+     */
+    private fun uniqueExtractDestination(file: java.io.File): java.io.File {
+        val parent = file.absoluteFile.parentFile ?: java.io.File(".")
+        var candidate = java.io.File(parent, "${file.nameWithoutExtension}-extracted")
+        var suffix = 2
+        while (candidate.exists()) {
+            candidate = java.io.File(parent, "${file.nameWithoutExtension}-extracted-$suffix")
+            suffix++
+        }
+        return candidate
+    }
+
+    /**
+     * #959 step 8 — run the guest-tool extract command in the active distro.
+     * Re-probes the gate and storage visibility at extract time (the share
+     * toggle may have flipped since listing); a non-zero exit surfaces the
+     * tool's output tail so a wrong password reads as a wrong password.
+     */
+    private suspend fun extractViaGuestTools(file: java.io.File, dest: java.io.File, password: String) {
+        val format = detectArchiveFormat(file)
+        if (format == null) {
+            failGuestExtract("Not a supported archive format")
+            return
+        }
+        val gate = probeGuestToolsGate()
+        val unarAvailable = gate is GuestToolsGate.Ready && gate.hasUnar
+        val command = GuestArchiveCommands.buildExtractCommand(
+            format = format,
+            archivePath = file.path,
+            destPath = dest.path,
+            password = password.ifBlank { null },
+            unarAvailable = unarAvailable,
+        )
+        if (command == null) {
+            failGuestExtract("No guest tool is available for this archive")
+            return
+        }
+        if (!isGuestStorageVisible(file.path)) {
+            failGuestExtract(
+                "The guest cannot see this file: storage sharing with the guest is off, " +
+                    "or the file is outside the shared storage",
+            )
+            return
+        }
+        val (output, exitCode) = prootManager.runCommandInProot(command, timeoutMs = GUEST_EXTRACT_TIMEOUT_MS)
+        if (exitCode != 0) {
+            failGuestExtract(tailOf(output, "Guest extraction failed with exit code $exitCode"))
+            return
+        }
+        dest.mkdirs()
+        _archiveExtraction.value = _archiveExtraction.value?.copy(
+            isExtracting = false,
+            extractedTo = dest.path,
+            failureReason = null,
+        )
+    }
+
+    private fun failGuestExtract(reason: String) {
+        _archiveExtraction.value = _archiveExtraction.value?.copy(
+            isExtracting = false,
+            failureReason = reason,
+        )
+    }
+
+    /** Last few non-empty tool-output lines for a failure dialog, length-capped. */
+    private fun tailOf(output: String, fallback: String): String {
+        val lines = output.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (lines.isEmpty()) return fallback
+        return lines.takeLast(3).joinToString("\n").take(300)
+    }
+
+    /**
+     * #959 step 8 — install the catalog's archive tools into the active distro
+     * (the Install button under a route block; doubles as Retry after a
+     * failure). Success is verified by the tool binaries appearing in the
+     * rootfs, then the listing re-runs so the route re-decides.
+     */
+    fun installGuestArchiveTools() {
+        val state = _archiveExtraction.value ?: return
+        if (state.isInstallingGuestTools) return
+        if (state.routeBlock == null) return
+        if (!prootManager.isRootfsInstalled) return
+        val family = prootManager.activeDistro.family
+        if (!GuestToolCatalog.ARCHIVE_TOOLS.packages.containsKey(family)) return
+        _archiveExtraction.value = state.copy(isInstallingGuestTools = true, guestInstallFailure = null)
+        viewModelScope.launch(archiveIoDispatcher) {
+            try {
+                val script = buildToolPackInstallScript(GuestToolCatalog.ARCHIVE_TOOLS, family)
+                val (output, exitCode) =
+                    prootManager.runCommandInProot(script, timeoutMs = GUEST_TOOL_INSTALL_TIMEOUT_MS)
+                if (exitCode != 0) {
+                    failGuestInstall(tailOf(output, "Install script exited with code $exitCode"))
+                    return@launch
+                }
+                val pack = GuestToolCatalog.ARCHIVE_TOOLS
+                val rootfs = prootManager.activeRootfsDir
+                if (!pack.isToolPresent(rootfs, "7z") && !pack.isToolPresent(rootfs, "unar")) {
+                    failGuestInstall("The install script exited 0 but the tools are not in the guest rootfs")
+                    return@launch
+                }
+                archiveEntry?.let {
+                    listArchiveEntries(it, _archiveExtraction.value?.selectedEncoding ?: ZipNameEncoding.CP437)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                failGuestInstall(e.message ?: "Guest tool install failed")
+            }
+        }
+    }
+
+    private fun failGuestInstall(reason: String) {
+        _archiveExtraction.value = _archiveExtraction.value?.copy(
+            isInstallingGuestTools = false,
+            guestInstallFailure = reason,
+        )
+    }
+
+    /** Close the overlay and land the Files tab on the extracted directory. */
+    fun openArchiveExtracted() {
+        val dest = _archiveExtraction.value?.extractedTo ?: return
+        closeArchiveExtraction()
+        navigateTo(dest)
+    }
+
+    fun closeArchiveExtraction() {
+        _archiveExtraction.value = null
+        archiveEntry = null
+        archiveGuestRoute = false
+    }
+
+    fun dismissArchiveFailure() {
+        _archiveExtraction.value = _archiveExtraction.value?.copy(failureReason = null)
+    }
+
+    // endregion
 
     /** Markdown preview overlay state: a `.md` file rendered for reading. */
     sealed class MarkdownPreviewFileState {
@@ -1940,7 +2435,14 @@ class SftpViewModel @Inject constructor(
     }
 
     /** Whether the active profile is the local filesystem. */
-    fun isLocalProfile(): Boolean = _isLocalProfile.value
+    /**
+     * Internal seam so the #959 archive gate can be unit-tested without
+     * driving [selectProfile] (backendOverride precedent).
+     */
+    @VisibleForTesting
+    internal var isLocalProfileOverride: Boolean? = null
+
+    fun isLocalProfile(): Boolean = isLocalProfileOverride ?: _isLocalProfile.value
     fun isRootProfile(): Boolean = _isRootProfile.value
     fun isSmbProfile(): Boolean = _isSmbProfile.value
 

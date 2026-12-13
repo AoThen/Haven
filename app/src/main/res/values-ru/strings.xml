@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">Поддержка</string>
     <string name="common_unlock">Разблокировать</string>
+    <string name="share_intake_saved_one">Сохранено в «Загрузки»: %1$s</string>
+    <string name="share_intake_saved_many">Сохранено файлов в «Загрузки»: %1$d</string>
+    <string name="share_intake_partial">Сохранено %1$d из %2$d файлов в «Загрузки»</string>
+    <string name="share_intake_failed">Не удалось сохранить файл в «Загрузки»</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">Поддерживать соединения?</string>
@@ -89,10 +93,10 @@
     <string name="app_desktop_delete_distro_confirm_title">Удалить %1$s?</string>
     <string name="app_desktop_delete_distro_confirm_body">Это удалит rootfs и освободит занятое им место на диске. Установленные вами пакеты и файлы в этом дистрибутиве будут потеряны. При следующем открытии он будет создан заново.</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d МБ)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — эмуляция, медленнее  (~%3$d МБ)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (эмуляция: медленнее, выше расход батареи, ~%3$d МБ)</string>
     <string name="app_desktop_add_distro_confirm_title">Скачать %1$s?</string>
     <string name="app_desktop_add_distro_confirm_body">Это скачает и распакует rootfs, около %1$d МБ. На медленном соединении это может занять время.</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">Это скачает и распакует rootfs %1$s для эмулируемого использования, около %2$d МБ. На медленном соединении это может занять время.</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">Это скачает и распакует rootfs %1$s для эмуляции QEMU, около %2$d МБ. Эмулируемые дистрибутивы работают медленнее и потребляют больше ресурсов ЦП и заряда батареи, чем нативные. На медленном соединении это может занять время.</string>
     <string name="app_desktop_usb_drive_picker_title">Какой USB-накопитель открыть?</string>
     <string name="app_desktop_usb_route_title">Как открыть %1$s?</string>
     <string name="app_desktop_usb_route_body">Android смонтировал этот диск как «%1$s». Просмотрите его напрямую (быстро) или откройте в небольшой виртуальной машине Linux — она запускается медленнее, но читает файловые системы, недоступные Android: разделы ext4/GPT и LUKS.</string>
@@ -229,6 +233,11 @@
     <string name="app_system_vm_import_gpu">Ускорение GPU</string>
     <string name="app_system_vm_import_uefi">Прошивка UEFI (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">Локальное перенаправление TCP-портов</string>
+    <string name="app_system_vm_import_ports_hint">Необязательные пары host:guest на 127.0.0.1 (например, 2222:22, 5555:5555 для SSH или ADB; порт хоста 1024–65535).</string>
+    <string name="app_system_vm_edit_ports_cd">Перенаправление портов для %1$s</string>
+    <string name="app_system_vm_edit_ports_title">Перенаправление портов · %1$s</string>
+    <string name="app_system_vm_running_with_ports">Запущено · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">Рабочий стол гостя UML</string>
@@ -442,4 +451,59 @@
     <string name="widget_config_sort_saved">Сохранённый порядок</string>
     <string name="widget_config_sort_recent">Сначала недавние</string>
     <string name="widget_config_save">Сохранить</string>
+    <string name="agent_sign_title">Разрешить использование SSH-ключа?</string>
+    <string name="agent_sign_from">От: %1$s</string>
+    <string name="agent_sign_key">Ключ: %1$s</string>
+    <string name="agent_sign_explain">Что-то в этом подключении попросило ваш перенаправленный агент подписать этим ключом.</string>
+    <string name="agent_sign_allow">Разрешить</string>
+    <string name="agent_sign_deny">Отклонить</string>
+    <string name="agent_sign_prompt_subtitle">%1$s, ключ %2$s</string>
+    <string name="agent_sign_channel_name">Запросы на использование SSH-ключа</string>
+    <string name="agent_sign_channel_desc">Спрашивает перед подписью перенаправленным ключом SSH-агента. Запрос отклоняется, если нет ответа за время ожидания, заданное в настройках.</string>
+    <string name="agent_sign_notif_title">Использование SSH-ключа: %1$s</string>
+    <string name="agent_sign_notif_tap">Ключ %1$s хочет подписать. Разрешить?</string>
+    <string name="agent_sign_notif_verify">Ключ %1$s хочет подписать. Нажмите, чтобы подтвердить в Haven.</string>
+    <string name="agent_sign_notif_timeout">Автоматически отклоняется через %1$d с, если вы не ответите.</string>
+    <string name="agent_sign_notif_public_title">Запрос на использование SSH-ключа</string>
+    <string name="agent_sign_notif_public_text">Разблокируйте, чтобы ответить.</string>
+    <string name="agent_sign_purpose_login">Цель: вход как %1$s</string>
+    <string name="agent_sign_purpose_sshsig">Цель: подпись данных (метка %1$s)</string>
+    <string name="agent_sign_purpose_unknown">Цель: не распознана</string>
+    <string name="app_desktop_spice_compression_cd">Сжатие изображения SPICE</string>
+    <string name="app_desktop_spice_compression_auto">Авто (по умолчанию сервера)</string>
+    <string name="app_desktop_spice_compression_off">Выкл. (без сжатия)</string>
+    <string name="app_desktop_pull_oci_image">Скачать образ OCI / Docker…</string>
+    <string name="app_desktop_oci_dialog_title">Скачать образ OCI / Docker</string>
+    <string name="app_desktop_oci_description">Загрузите публичный образ контейнера напрямую из Docker Hub, GHCR, Quay или другого реестра OCI v2 и распакуйте его слои в гостевой rootfs без демона контейнеров.</string>
+    <string name="app_desktop_oci_ref_hint">Ссылка на образ (например ubuntu:24.04 или ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">Архитектура</string>
+    <string name="app_desktop_oci_auto">Авто</string>
+    <string name="app_desktop_oci_confirm">Скачать</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d МБ</string>
+    <string name="app_recipe_catalog_button">Обзор каталога…</string>
+    <string name="app_recipe_catalog_title">Каталог гостевых рецептов</string>
+    <string name="app_recipe_catalog_description">Просматривайте рецепты окон приложений и служб по URL каталога. Проверяйте сгенерированные shell-скрипты перед добавлением.</string>
+    <string name="app_recipe_catalog_url_label">HTTPS URL каталога</string>
+    <string name="app_recipe_catalog_reload">Загрузить</string>
+    <string name="app_recipe_catalog_reset_url">Сбросить URL</string>
+    <string name="app_recipe_catalog_search_label">Фильтр рецептов</string>
+    <string name="app_recipe_catalog_compatible_only">Совместимые с активным дистрибутивом</string>
+    <string name="app_recipe_catalog_inspect_script">Скрипт</string>
+    <string name="app_recipe_catalog_already_added">Добавлено</string>
+    <string name="app_recipe_catalog_empty">В этом каталоге нет подходящих рецептов.</string>
+    <string name="app_recipe_catalog_add_selected">Добавить выбранные (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">Окна приложений (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">Гостевые службы (%1$d)</string>
+    <string name="app_recipe_catalog_back">Назад</string>
+    <string name="app_item_pin">Закрепить наверху</string>
+    <string name="app_item_unpin">Открепить</string>
+    <string name="app_item_lock">Защита от удаления</string>
+    <string name="app_item_unlock">Разблокировать</string>
+    <string name="app_item_pinned_cd">Закреплено</string>
+    <string name="app_item_locked_cd">Заблокировано</string>
+    <string name="app_item_auth_unlock_title">Разблокировать элемент</string>
+    <string name="app_item_auth_delete_title">Удалить заблокированный элемент</string>
+    <string name="app_item_auth_subtitle">Подтвердите личность для изменения %1$s</string>
+    <string name="app_system_vm_delete_confirm_title">Удалить %1$s?</string>
+    <string name="app_system_vm_delete_confirm_body">Образ диска виртуальной машины будет безвозвратно удалён из памяти устройства.</string>
 </resources>

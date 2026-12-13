@@ -133,6 +133,8 @@ class BackupService @Inject constructor(
                 put("rdpSshForward", p.rdpSshForward)
                 put("rdpSshProfileId", p.rdpSshProfileId ?: JSONObject.NULL)
                 put("rdpUseNla", p.rdpUseNla)
+                put("rdpUseKerberos", p.rdpUseKerberos)
+                put("rdpKdcUrl", p.rdpKdcUrl ?: JSONObject.NULL)
                 put("rdpColorDepth", p.rdpColorDepth)
                 put("rdpClipboard", p.rdpClipboard)
                 put("rdpAudioMode", p.rdpAudioMode)
@@ -196,6 +198,7 @@ class BackupService @Inject constructor(
                 put("spicePassword", p.spicePassword ?: JSONObject.NULL)
                 put("spiceSshForward", p.spiceSshForward)
                 put("spiceSshProfileId", p.spiceSshProfileId ?: JSONObject.NULL)
+                put("spiceCompression", p.spiceCompression)
                 put("keyboardLayout", p.keyboardLayout ?: JSONObject.NULL)
                 put("glkvmPort", p.glkvmPort ?: JSONObject.NULL)
                 put("glkvmPassword", p.glkvmPassword ?: JSONObject.NULL)
@@ -780,6 +783,8 @@ class BackupService @Inject constructor(
                             rdpSshForward = c.optBoolean("rdpSshForward", false),
                             rdpSshProfileId = c.optStringOrNull("rdpSshProfileId"),
                             rdpUseNla = c.optBoolean("rdpUseNla", true),
+                            rdpUseKerberos = c.optBoolean("rdpUseKerberos", false),
+                            rdpKdcUrl = c.optStringOrNull("rdpKdcUrl"),
                             rdpColorDepth = c.optInt("rdpColorDepth", 32),
                             rdpClipboard = c.optBoolean("rdpClipboard", false),
                             rdpAudioMode = ConnectionProfile.RdpAudioMode.fromRaw(
@@ -861,6 +866,7 @@ class BackupService @Inject constructor(
                             spicePassword = c.optStringOrNull("spicePassword"),
                             spiceSshForward = c.optBoolean("spiceSshForward", false),
                             spiceSshProfileId = c.optStringOrNull("spiceSshProfileId"),
+                            spiceCompression = c.optString("spiceCompression", "AUTO").ifBlank { "AUTO" },
                             keyboardLayout = c.optStringOrNull("keyboardLayout"),
                             glkvmPort = c.optIntOrNull("glkvmPort"),
                             glkvmPassword = c.optStringOrNull("glkvmPassword"),
@@ -1106,11 +1112,17 @@ class BackupService @Inject constructor(
         }
 
         // Settings
+        val importedCreatedAt = json.optLong("created", 0L).takeIf { it > 0L }
         val settings = json.optJSONObject("settings")
         val chatMcpServersJson = json.optJSONArray("chatMcpServers")
-        if (settings != null || chatMcpServersJson != null) {
+        if (settings != null || chatMcpServersJson != null || importedCreatedAt != null) {
             dataStore.updateData { prefs ->
                 val mutable = prefs.toMutablePreferences()
+                if (importedCreatedAt != null) {
+                    mutable[androidx.datastore.preferences.core.longPreferencesKey(
+                        LAST_IMPORTED_BACKUP_CREATED_AT_KEY,
+                    )] = importedCreatedAt
+                }
                 if (chatMcpServersJson != null) {
                     val portableServers = sh.haven.core.data.preferences.ChatMcpServerConfig.decodeList(
                         chatMcpServersJson.toString(),
@@ -1172,6 +1184,29 @@ class BackupService @Inject constructor(
         }
 
         return BackupResult(count, errors)
+    }
+
+    /**
+     * Decrypts [data] and returns its `created` epoch-millis header, or null if
+     * [data] cannot be decrypted with [password] or carries no timestamp.
+     */
+    fun readCreatedTimestamp(data: ByteArray, password: String): Long? = runCatching {
+        val plaintext = decrypt(data, password)
+        val json = JSONObject(String(plaintext, Charsets.UTF_8))
+        json.optLong("created", 0L).takeIf { it > 0L }
+    }.getOrNull()
+
+    /** Epoch-millis `created` timestamp of the most recently imported local backup file, if any. */
+    suspend fun getLastImportedBackupCreatedAt(): Long? =
+        dataStore.data.first()[androidx.datastore.preferences.core.longPreferencesKey(LAST_IMPORTED_BACKUP_CREATED_AT_KEY)]
+
+    /** Clears the post-import auto-push clobber floor after a remote pull or confirmed push. */
+    suspend fun clearLastImportedBackupCreatedAt() {
+        dataStore.updateData { prefs ->
+            prefs.toMutablePreferences().apply {
+                remove(androidx.datastore.preferences.core.longPreferencesKey(LAST_IMPORTED_BACKUP_CREATED_AT_KEY))
+            }
+        }
     }
 
     private fun encrypt(plaintext: ByteArray, password: String): ByteArray {
@@ -1239,9 +1274,12 @@ class BackupService @Inject constructor(
          * onto another device produces permanently unreadable preferences and
          * overwrites any working auto-sync passphrase already configured there.
          */
+        internal const val LAST_IMPORTED_BACKUP_CREATED_AT_KEY = "last_imported_backup_created_at"
+
         internal val DEVICE_BOUND_PREF_KEYS: Set<String> = setOf(
             "backup_sync_passphrase",
             "tasker_plugin_secret",
+            LAST_IMPORTED_BACKUP_CREATED_AT_KEY,
             sh.haven.core.data.preferences.ChatMcpServerConfig.PREF_KEY_NAME,
         )
 

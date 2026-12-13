@@ -36,6 +36,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">지원</string>
     <string name="common_unlock">잠금 해제</string>
+    <string name="share_intake_saved_one">다운로드에 저장됨: %1$s</string>
+    <string name="share_intake_saved_many">파일 %1$d개를 다운로드에 저장했습니다</string>
+    <string name="share_intake_partial">파일 %2$d개 중 %1$d개를 다운로드에 저장했습니다</string>
+    <string name="share_intake_failed">공유한 파일을 다운로드에 저장할 수 없습니다</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">연결을 계속 유지할까요?</string>
@@ -93,10 +97,10 @@
     <string name="app_desktop_delete_distro_confirm_title">%1$s을(를) 삭제하시겠습니까?</string>
     <string name="app_desktop_delete_distro_confirm_body">이 작업은 rootfs를 지우고 디스크 공간을 회수합니다. 설치한 패키지와 이 배포판의 파일이 사라집니다. 다음에 열 때 다시 준비됩니다.</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d MB)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — 에뮬레이션 실행, 느림  (~%3$d MB)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (에뮬레이션: 느림, 배터리 소모 증가, ~%3$d MB)</string>
     <string name="app_desktop_add_distro_confirm_title">%1$s을(를) 다운로드할까요?</string>
     <string name="app_desktop_add_distro_confirm_body">rootfs를 다운로드하고 압축을 해제합니다. 약 %1$d MB입니다. 느린 연결에서는 시간이 걸릴 수 있습니다.</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">에뮬레이트 사용을 위해 %1$s rootfs를 다운로드하고 압축을 해제합니다. 약 %2$d MB입니다. 느린 연결에서는 시간이 걸릴 수 있습니다.</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">QEMU 에뮬레이션용 %1$s rootfs를 다운로드하고 압축을 해제합니다(약 %2$d MB). 에뮬레이션된 배포판은 네이티브보다 느리게 동작하며 CPU와 배터리를 더 많이 소모합니다. 느린 연결에서는 시간이 걸릴 수 있습니다.</string>
     <string name="app_desktop_usb_drive_picker_title">어떤 USB 드라이브를 열까요?</string>
     <string name="app_desktop_usb_route_title">%1$s을(를) 어떻게 열까요?</string>
     <string name="app_desktop_usb_route_body">Android가 이 드라이브를 “%1$s”로 마운트했습니다. 직접 탐색하거나(빠름) 작은 Linux VM에서 열 수 있습니다. VM은 시작이 느리지만 Android가 읽지 못하는 ext4/GPT 파티션, LUKS 같은 파일 시스템을 읽을 수 있습니다.</string>
@@ -233,6 +237,11 @@
     <string name="app_system_vm_import_gpu">GPU 가속</string>
     <string name="app_system_vm_import_uefi">UEFI 펌웨어 (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">루프백 TCP 포트 포워딩</string>
+    <string name="app_system_vm_import_ports_hint">127.0.0.1의 선택적 host:guest 쌍 (예: SSH 또는 ADB용 2222:22, 5555:5555, 호스트 포트 1024–65535).</string>
+    <string name="app_system_vm_edit_ports_cd">%1$s 포트 포워딩</string>
+    <string name="app_system_vm_edit_ports_title">포트 포워딩 · %1$s</string>
+    <string name="app_system_vm_running_with_ports">실행 중 · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">UML 게스트 데스크톱</string>
@@ -434,4 +443,59 @@
     <string name="widget_config_sort_saved">저장된 순서</string>
     <string name="widget_config_sort_recent">최근 연결순</string>
     <string name="widget_config_save">저장</string>
+    <string name="agent_sign_title">SSH 키 사용을 허용할까요?</string>
+    <string name="agent_sign_from">출처: %1$s</string>
+    <string name="agent_sign_key">키: %1$s</string>
+    <string name="agent_sign_explain">이 연결의 무언가가 전달된 에이전트에 이 키로 서명하도록 요청했습니다.</string>
+    <string name="agent_sign_allow">허용</string>
+    <string name="agent_sign_deny">거부</string>
+    <string name="agent_sign_prompt_subtitle">%1$s, 키 %2$s</string>
+    <string name="agent_sign_channel_name">SSH 키 사용 요청</string>
+    <string name="agent_sign_channel_desc">전달된 SSH 에이전트 키가 서명하기 전에 묻습니다. 설정에서 정한 대기 시간 안에 응답하지 않으면 거부됩니다.</string>
+    <string name="agent_sign_notif_title">SSH 키 사용: %1$s</string>
+    <string name="agent_sign_notif_tap">키 %1$s이(가) 서명하려고 합니다. 허용할까요?</string>
+    <string name="agent_sign_notif_verify">키 %1$s이(가) 서명하려고 합니다. 탭하여 Haven에서 확인하세요.</string>
+    <string name="agent_sign_notif_timeout">응답하지 않으면 %1$d초 후 자동으로 거부됩니다.</string>
+    <string name="agent_sign_notif_public_title">SSH 키 사용 요청</string>
+    <string name="agent_sign_notif_public_text">잠금을 해제하여 응답하세요.</string>
+    <string name="agent_sign_purpose_login">목적: %1$s(으)로 로그인</string>
+    <string name="agent_sign_purpose_sshsig">목적: 데이터 서명(레이블 %1$s)</string>
+    <string name="agent_sign_purpose_unknown">목적: 알 수 없음</string>
+    <string name="app_desktop_spice_compression_cd">SPICE 이미지 압축</string>
+    <string name="app_desktop_spice_compression_auto">자동(서버 기본값)</string>
+    <string name="app_desktop_spice_compression_off">끔(비압축)</string>
+    <string name="app_desktop_pull_oci_image">OCI / Docker 이미지 가져오기…</string>
+    <string name="app_desktop_oci_dialog_title">OCI / Docker 이미지 가져오기</string>
+    <string name="app_desktop_oci_description">컨테이너 데몬 없이 Docker Hub, GHCR, Quay 또는 기타 OCI v2 레지스트리에서 공개 이미지를 직접 받아 게스트 rootfs로 레이어를 추출합니다.</string>
+    <string name="app_desktop_oci_ref_hint">이미지 참조 (예: ubuntu:24.04 또는 ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">아키텍처</string>
+    <string name="app_desktop_oci_auto">자동</string>
+    <string name="app_desktop_oci_confirm">가져오기</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d MB</string>
+    <string name="app_recipe_catalog_button">카탈로그 찾아보기…</string>
+    <string name="app_recipe_catalog_title">게스트 레시피 카탈로그</string>
+    <string name="app_recipe_catalog_description">카탈로그 URL에서 앱 창 및 서비스 레시피를 찾아봅니다. 추가하기 전에 생성된 게스트 셸 스크립트를 확인하세요.</string>
+    <string name="app_recipe_catalog_url_label">카탈로그 HTTPS URL</string>
+    <string name="app_recipe_catalog_reload">불러오기</string>
+    <string name="app_recipe_catalog_reset_url">URL 초기화</string>
+    <string name="app_recipe_catalog_search_label">레시피 필터</string>
+    <string name="app_recipe_catalog_compatible_only">활성 배포판과 호환</string>
+    <string name="app_recipe_catalog_inspect_script">스크립트</string>
+    <string name="app_recipe_catalog_already_added">추가됨</string>
+    <string name="app_recipe_catalog_empty">이 카탈로그에 일치하는 레시피가 없습니다.</string>
+    <string name="app_recipe_catalog_add_selected">선택 항목 추가 (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">앱 창 (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">게스트 서비스 (%1$d)</string>
+    <string name="app_recipe_catalog_back">뒤로</string>
+    <string name="app_item_pin">상단에 고정</string>
+    <string name="app_item_unpin">고정 해제</string>
+    <string name="app_item_lock">삭제 잠금</string>
+    <string name="app_item_unlock">잠금 해제</string>
+    <string name="app_item_pinned_cd">고정됨</string>
+    <string name="app_item_locked_cd">잠김</string>
+    <string name="app_item_auth_unlock_title">잠금 해제</string>
+    <string name="app_item_auth_delete_title">잠긴 항목 삭제</string>
+    <string name="app_item_auth_subtitle">%1$s 항목을 변경하려면 인증하세요</string>
+    <string name="app_system_vm_delete_confirm_title">%1$s 항목을 삭제하시겠습니까?</string>
+    <string name="app_system_vm_delete_confirm_body">가상 머신 디스크 이미지를 기기 저장소에서 영구적으로 삭제합니다.</string>
 </resources>

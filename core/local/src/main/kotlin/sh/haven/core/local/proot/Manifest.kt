@@ -26,13 +26,16 @@ enum class Arch(val abi: String, val slug: String) {
 
     companion object {
         /** Detect the current device arch, or null if unsupported. */
-        fun current(): Arch? = when {
-            // 64-bit ABIs first: a 64-bit device also lists the 32-bit ABI in
-            // SUPPORTED_ABIS, so ARM must be the last-resort match.
-            Build.SUPPORTED_ABIS.contains("arm64-v8a") -> AARCH64
-            Build.SUPPORTED_ABIS.contains("x86_64") -> X86_64
-            Build.SUPPORTED_ABIS.contains("armeabi-v7a") -> ARM
-            else -> null
+        fun current(): Arch? {
+            val abis = Build.SUPPORTED_ABIS ?: return null
+            return when {
+                // 64-bit ABIs first: a 64-bit device also lists the 32-bit ABI in
+                // SUPPORTED_ABIS, so ARM must be the last-resort match.
+                abis.contains("arm64-v8a") -> AARCH64
+                abis.contains("x86_64") -> X86_64
+                abis.contains("armeabi-v7a") -> ARM
+                else -> null
+            }
         }
     }
 }
@@ -295,7 +298,7 @@ object DistroCatalog {
                 stripComponents = 1,
             ),
         ),
-        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo"),
+        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo", "whiptail"),
         postExtractHooks = listOf(
             RootfsHook(
                 id = "locale-gen en_US.UTF-8",
@@ -340,7 +343,7 @@ object DistroCatalog {
                 stripComponents = 1,
             ),
         ),
-        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo"),
+        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo", "whiptail"),
         postExtractHooks = listOf(
             RootfsHook(
                 id = "locale-gen en_US.UTF-8",
@@ -386,7 +389,7 @@ object DistroCatalog {
                 stripComponents = 0,
             ),
         ),
-        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo", "locales"),
+        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo", "locales", "whiptail"),
         postExtractHooks = listOf(
             RootfsHook(
                 id = "locale-gen en_US.UTF-8",
@@ -442,7 +445,7 @@ object DistroCatalog {
                 stripComponents = 1,
             ),
         ),
-        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo"),
+        baselinePackages = listOf("bash", "curl", "ca-certificates", "openssh-client", "tmux", "sudo", "whiptail"),
         postExtractHooks = listOf(
             RootfsHook(
                 id = "locale-gen en_US.UTF-8",
@@ -507,9 +510,10 @@ object DistroCatalog {
             RootfsHook(
                 id = "pacman -Syu",
                 command = "rm -f /var/lib/pacman/db.lck /etc/pacman.d/gnupg/*.lock /etc/pacman.d/gnupg/.#lk* 2>/dev/null; " +
+                    "${Pacman.LINE_BUFFERED_PACMAN_INIT} " +
                     "${Pacman.ENSURE_KEYRING} " +
-                    "pacman -Sy --noconfirm --needed archlinux-keyring && " +
-                    "{ rm -f /var/lib/pacman/db.lck; pacman -Su --noconfirm; }",
+                    "\$HAVEN_STDBUF pacman -Sy --noconfirm --needed archlinux-keyring && " +
+                    "{ rm -f /var/lib/pacman/db.lck; \$HAVEN_STDBUF pacman -Su --noconfirm; }",
             ),
             RootfsHook(
                 id = "locale-gen en_US.UTF-8",
@@ -707,9 +711,23 @@ object DistroCatalog {
      * custom rootfses.
      */
     fun builtinForForeignId(id: String): Distro? =
-        builtins.firstOrNull { builtin ->
-            Arch.entries.any { arch -> id == "${builtin.id}-${arch.slug}" }
+        foreignCatalogSpec(id)?.first
+
+    /**
+     * Resolve `<builtin.id>-<arch.slug>` (e.g. `"archlinux-x86_64"`) to its
+     * `(builtin, arch)` pair when the built-in catalog defines a rootfs source
+     * for that [Arch] (#840). Returns `null` for built-in IDs and user imports.
+     */
+    fun foreignCatalogSpec(id: String): Pair<Distro, Arch>? {
+        for (builtin in builtins) {
+            for (arch in Arch.entries) {
+                if (id == "${builtin.id}-${arch.slug}" && builtin.rootfsSources.containsKey(arch)) {
+                    return builtin to arch
+                }
+            }
         }
+        return null
+    }
 
     /**
      * A [Distro] entry for an imported or foreign-arch rootfs (#284, #718):
@@ -964,7 +982,10 @@ object DesktopCatalog {
         // Migrate existing installs off the crashing fuzzel autostart at
         // launch — their write-if-absent config would otherwise stay
         // frozen on the broken default (#162).
-        legacyConfigMarkers = listOf("exec sleep 1 && fuzzel"),
+        legacyConfigMarkers = listOf(
+            "exec sleep 1 && fuzzel",
+            "output HEADLESS-1 mode 1280x720@60\n",
+        ),
     )
 
     val HYPRLAND = DesktopEnvironmentSpec(

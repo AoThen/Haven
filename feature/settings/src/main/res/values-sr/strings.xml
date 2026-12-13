@@ -93,6 +93,8 @@
     <string name="settings_mouse_input_subtitle">Прослеђује тапове као кликове и дуге притиске као десни клик када апликације као што су htop, mc, или vim укључе праћење миша</string>
     <string name="settings_right_click_title">Дуги притисак шаље десни клик</string>
     <string name="settings_right_click_subtitle">Уместо почетка избора текста, шаље терминалу десни клик. Корисно је за tmux контекстне меније</string>
+    <string name="settings_mouse_drag_title">Превлачење једним прстом шаље превлачење миша</string>
+    <string name="settings_mouse_drag_subtitle">Прослеђује превлачење једним прстом TUI програмима уместо скроловања; користите два прста за локалну историју</string>
     <string name="settings_standard_keyboard_title">Унос гласом и аутодовршавање</string>
     <string name="settings_standard_keyboard_subtitle">Искључује заставице безбедности тастатуре (режим лозинке, без предлога). Укључује унос гласом, куцање превлачењем и предвиђања речи — али IME може да научи откуцане лозинке</string>
     <string name="settings_theme_title">Тема</string>
@@ -367,6 +369,8 @@
     <string name="settings_mcp_trust_loopback_subtitle_on">Укључено — локални клијенти (127.0.0.1) се повезују без упаривања или питања за одобрење. Wi-Fi/LAN и WireGuard клијенти ће се и даље питати.</string>
     <string name="settings_mcp_trust_loopback_subtitle_off">Искључено — чак и локални клијенти морају да се упаре и да одобре сваки захтев</string>
     <string name="settings_mcp_copy_url_title">Копирај URL крајње тачке агента</string>
+    <string name="settings_mcp_endpoint_scope_ssh">%1$s (прослеђено на %2$s)</string>
+    <string name="settings_mcp_endpoint_scope_local">%1$s (локално на уређају)</string>
     <string name="settings_mcp_url_copied_toast">Крајња тачка је копирана</string>
     <string name="settings_mcp_copy_config_title">Копирај конфиг MCP клијента</string>
     <string name="settings_mcp_copy_config_subtitle">Стандардни JSON одломак који се налепљује у било који MCP клијент</string>
@@ -516,7 +520,7 @@
     <string name="settings_desktop_gesture_left_click">Леви клик</string>
     <string name="settings_desktop_gesture_disabled">Онемогућено</string>
     <string name="settings_mcp_https_title">Изложи локални HTTPS слушач</string>
-    <string name="settings_mcp_https_subtitle_on">Укључено — доступно и на %1$s на локалној петљи</string>
+    <string name="settings_mcp_https_subtitle_on">Укључено — доступно локално на %1$s (и прослеђује се преко MCP over SSH када је повезано)</string>
     <string name="settings_mcp_https_subtitle_off">Искључено — укључите за MCP клијенте на уређају који захтевају https://127.0.0.1</string>
     <string name="settings_mcp_https_copy_url_title">Копирај HTTPS URL крајње тачке агента</string>
     <string name="settings_mcp_https_export_ca_title">Извези локални HTTPS корени CA (.crt)</string>
@@ -567,5 +571,15 @@
     <string name="settings_ssh_refuse_rsa_subtitle">Забрањује RSA кључеве хоста и пријаву на SSH профилима осим ако није промењено по вези</string>
     <string name="settings_ssh_require_pq_kex_title">Подразумевано захтевај постквантни SSH KEX</string>
     <string name="settings_ssh_require_pq_kex_subtitle">Захтева mlkem768x25519 или sntrup761x25519 на SSH профилима осим ако није промењено по вези</string>
+    <string name="settings_agent_sign_title">Питај пре употребе прослеђеног кључа</string>
+    <string name="settings_agent_sign_explain">Сваки пут када сервер затражи од прослеђеног кључа (прослеђивање агента) да потпише, Haven вас прво пита и приказује која веза је затражила. У позадини пита обавештење. Ако нема одговора у току времена чекања, захтев се одбија.</string>
+    <string name="settings_agent_sign_timeout_title">Време чекања пре одбијања</string>
+    <string name="settings_agent_sign_timeout_value">%1$d секунди</string>
+    <string name="settings_agent_sign_off">Искључено (потписуј без питања)</string>
+    <string name="settings_agent_sign_tap">Додирни Дозволи или Одбиј</string>
+    <string name="settings_agent_sign_biometric">Отисак прста или закључавање екрана</string>
+    <string name="settings_section_tunnels">Тунели</string>
+    <string name="settings_manage_tunnels_title">Управљање тунелима</string>
+    <string name="settings_manage_tunnels_subtitle">Подешавање WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil и stunnel (TLS) тунела и локалних проксија</string>
 </resources>
 

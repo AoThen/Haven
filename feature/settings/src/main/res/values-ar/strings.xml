@@ -73,6 +73,8 @@
     <string name="settings_mouse_input_subtitle">تمرير اللمسات كنقرات والضغط المطوّل كنقرة يمين عندما تفعّل تطبيقات مثل htop و mc و vim تتبع الماوس</string>
     <string name="settings_right_click_title">الضغط المطوّل يرسل نقرة يمين</string>
     <string name="settings_right_click_subtitle">إرسال نقرة يمين للطرفية بدلاً من بدء تحديد النص. مفيد لقوائم tmux السياقية</string>
+    <string name="settings_mouse_drag_title">السحب بإصبع واحد يمرّر سحب الفأرة</string>
+    <string name="settings_mouse_drag_subtitle">تمرير السحب بإصبع واحد لتطبيقات TUI بدلاً من التمرير؛ استخدم إصبعين للتمرير المحلي</string>
     <string name="settings_standard_keyboard_title">الإدخال الصوتي والإكمال التلقائي</string>
     <string name="settings_standard_keyboard_subtitle">يعطّل أعلام لوحة المفاتيح الآمنة (وضع كلمة المرور، بدون اقتراحات). يتيح الإدخال الصوتي والكتابة بالسحب والتنبؤ بالكلمات — لكن لوحة المفاتيح قد تتعلم كلمات المرور المكتوبة</string>
 
@@ -361,6 +363,8 @@
     <string name="settings_mcp_lan_subtitle_on">مفعّل — قابل للوصول أيضًا عبر &lt;device-lan-ip&gt;:8730 على الشبكة المحلية</string>
     <string name="settings_mcp_lan_subtitle_off">معطّل — فعّله للوصول المباشر من جهاز على نفس Wi-Fi/LAN</string>
     <string name="settings_mcp_copy_url_title">نسخ رابط نقطة نهاية الوكيل</string>
+    <string name="settings_mcp_endpoint_scope_ssh">%1$s (مُعاد توجيهه على %2$s)</string>
+    <string name="settings_mcp_endpoint_scope_local">%1$s (محلي على الجهاز)</string>
     <string name="settings_mcp_url_copied_toast">تم نسخ نقطة النهاية</string>
     <string name="settings_mcp_copy_config_title">نسخ إعداد عميل MCP</string>
     <string name="settings_mcp_copy_config_subtitle">مقتطف JSON قياسي للصقه في أي عميل MCP</string>
@@ -607,7 +611,7 @@
     <string name="settings_desktop_gesture_left_click">نقر أيسر</string>
     <string name="settings_desktop_gesture_disabled">معطّل</string>
     <string name="settings_mcp_https_title">إتاحة مستمع HTTPS محلي</string>
-    <string name="settings_mcp_https_subtitle_on">مُفعَّل — يمكن الوصول إليه أيضًا عبر %1$s على الواجهة المحلية</string>
+    <string name="settings_mcp_https_subtitle_on">مُفعَّل — متاح عبر %1$s محليًا (ويُعاد توجيهه عبر MCP over SSH عند الاتصال)</string>
     <string name="settings_mcp_https_subtitle_off">مُعطَّل — فعِّله لعملاء MCP على الجهاز الذين يتطلبون https://127.0.0.1</string>
     <string name="settings_mcp_https_copy_url_title">نسخ عنوان URL لنقطة نهاية HTTPS للوكيل</string>
     <string name="settings_mcp_https_export_ca_title">تصدير شهادة الجذر CA المحلية لـ HTTPS (.crt)</string>
@@ -665,4 +669,14 @@
     <string name="settings_desktop_scroll_speed_hint">القيمة الأعلى تمرّر مسافة أكبر في كل سحبة. تنطبق عندما يكون وضع الإصبعين في شريط أدوات سطح المكتب مضبوطًا على التمرير.</string>
     <string name="settings_desktop_scroll_inertia_title">زخم التمرير في سطح المكتب</string>
     <string name="settings_desktop_scroll_inertia_subtitle">النقر السريع بإصبعين يواصل التمرير البعيد ثم يتباطأ حتى يتوقف، مثل لوحة لمس الحاسوب المحمول</string>
+    <string name="settings_agent_sign_title">السؤال قبل استخدام مفتاح مُمرَّر</string>
+    <string name="settings_agent_sign_explain">في كل مرة يطلب فيها خادم من مفتاح مُمرَّر (تمرير الوكيل) التوقيع، يسألك Haven أولًا ويعرض الاتصال الذي طلب ذلك. في الخلفية يسأل إشعار. إذا لم تتم الإجابة خلال مدة الانتظار يُرفض الطلب.</string>
+    <string name="settings_agent_sign_timeout_title">مدة الانتظار قبل الرفض</string>
+    <string name="settings_agent_sign_timeout_value">%1$d ثانية</string>
+    <string name="settings_agent_sign_off">إيقاف (التوقيع دون سؤال)</string>
+    <string name="settings_agent_sign_tap">النقر على سماح أو رفض</string>
+    <string name="settings_agent_sign_biometric">بصمة الإصبع أو قفل الشاشة</string>
+    <string name="settings_section_tunnels">الأنفاق</string>
+    <string name="settings_manage_tunnels_title">إدارة الأنفاق</string>
+    <string name="settings_manage_tunnels_subtitle">تهيئة أنفاق WireGuard وTailscale وNetBird وOpenVPN وAnyConnect وYggdrasil وstunnel (TLS) والوكلاء المحليين</string>
 </resources>

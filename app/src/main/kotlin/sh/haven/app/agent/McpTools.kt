@@ -1875,25 +1875,8 @@ class McpTools private constructor(
         // Terminal result of the last backgrounded backend install, if any —
         // lets a caller confirm a pending install landed. (#245 follow-up)
         lastInstallResult?.let { put("lastInstall", it) }
-        // Which MCP carriers are actually open right now — this call itself
-        // proves SOME carrier works, but an agent reasoning about
-        // reliability (e.g. "why did my connection drop") benefits from
-        // seeing the near (SSH) carrier's live state without a separate
-        // lookup. See McpNearCarrier for what "near" means today.
-        put("mcpCarriers", JSONObject().apply {
-            // Which carrier actually delivered THIS call vs what is currently bound.
-            put("servedVia", currentOrigin ?: JSONObject.NULL)
-            put("tunnelEndpointUrl", mcpStatusHolder.tunnelEndpointUrl.value ?: JSONObject.NULL)
-            put("httpsEndpointUrl", mcpStatusHolder.httpsEndpointUrl.value ?: JSONObject.NULL)
-            val collision = mcpStatusHolder.wireguardCollision.value
-            put("wireguardCollision", collision?.let { "${it.vpnInterface} @ ${it.address}" } ?: JSONObject.NULL)
-            val near = mcpStatusHolder.nearCarrier.value
-            put("near", JSONObject().apply {
-                put("active", near.active)
-                put("profileId", near.profileId ?: JSONObject.NULL)
-                put("profileLabel", near.profileLabel ?: JSONObject.NULL)
-            })
-        })
+        // Live MCP carrier status (`servedVia`, tunnel/HTTPS URLs, WG collision, SSH near carrier).
+        put("mcpCarriers", buildMcpCarriersJson(mcpStatusHolder, currentOrigin))
     }
 
     private suspend fun listPairedClients(): JSONObject {
@@ -3117,10 +3100,12 @@ class McpTools private constructor(
         "terminal_horizontal_padding",
         "mouse_input_enabled",
         "terminal_right_click",
+        "terminal_mouse_drag",
         // Resize the terminal (reflow/SIGWINCH) to fit above the soft keyboard
         // instead of render-shifting (#206/#242). MCP-drivable so the reflow
         // path is testable without driving the Settings UI.
         "reflow_terminal_on_keyboard",
+        "terminal_keyboard_reflow_mode",
         // Tab titles follow the session-manager name (tmux/zellij/screen) on
         // tabs attached through one, ignoring titles set by running programs.
         // MCP-drivable so the #625 follow-up is testable without driving the
@@ -3273,7 +3258,9 @@ class McpTools private constructor(
             "terminal_horizontal_padding" -> preferencesRepository.terminalHorizontalPadding.first()
             "mouse_input_enabled" -> preferencesRepository.mouseInputEnabled.first()
             "terminal_right_click" -> preferencesRepository.terminalRightClick.first()
+            "terminal_mouse_drag" -> preferencesRepository.terminalMouseDrag.first()
             "reflow_terminal_on_keyboard" -> preferencesRepository.reflowTerminalOnKeyboard.first()
+            "terminal_keyboard_reflow_mode" -> preferencesRepository.terminalKeyboardReflowMode.first().name
             "terminal_tab_titles_follow_session" -> preferencesRepository.terminalTabTitlesFollowSession.first()
             "terminal_color_scheme" -> preferencesRepository.terminalColorScheme.first().name
             "terminal_auto_switch_scheme" -> preferencesRepository.terminalAutoSwitchScheme.first()
@@ -3384,7 +3371,13 @@ class McpTools private constructor(
             "terminal_bell_notification" -> preferencesRepository.setTerminalBellNotification(coerceBool())
             "mouse_input_enabled" -> preferencesRepository.setMouseInputEnabled(coerceBool())
             "terminal_right_click" -> preferencesRepository.setTerminalRightClick(coerceBool())
+            "terminal_mouse_drag" -> preferencesRepository.setTerminalMouseDrag(coerceBool())
             "reflow_terminal_on_keyboard" -> preferencesRepository.setReflowTerminalOnKeyboard(coerceBool())
+            "terminal_keyboard_reflow_mode" -> preferencesRepository.setTerminalKeyboardReflowMode(
+                (rawValue as? String)?.trim()?.uppercase()?.let { n ->
+                    UserPreferencesRepository.TerminalKeyboardReflowMode.entries.find { it.name == n }
+                } ?: throw McpError(-32602, "invalid keyboard reflow mode for $key (OFF/AUTO/ALWAYS)"),
+            )
             "terminal_tab_titles_follow_session" -> preferencesRepository.setTerminalTabTitlesFollowSession(coerceBool())
             "terminal_color_scheme" -> preferencesRepository.setTerminalColorScheme(coerceScheme())
             "terminal_auto_switch_scheme" -> preferencesRepository.setTerminalAutoSwitchScheme(coerceBool())
@@ -5202,48 +5195,12 @@ class McpTools private constructor(
         reuse: Boolean,
         shellMode: ConnectionProfile.LocalShellMode = ConnectionProfile.LocalShellMode.PROOT,
     ): JSONObject = withContext(Dispatchers.IO) {
-        if (shellMode == ConnectionProfile.LocalShellMode.SHIZUKU) localSessionManager.ensureShizukuReady()
-        val defaultLabel = when (shellMode) {
-            ConnectionProfile.LocalShellMode.SHIZUKU -> "Shizuku Shell"
-            ConnectionProfile.LocalShellMode.ANDROID_SHELL -> "Android Shell"
-            ConnectionProfile.LocalShellMode.PROOT -> "Local Shell"
-        }
-        // Find or seed the canonical profile for the requested local shell mode.
-        // We deliberately do NOT trigger a rootfs install from here — that's a
-        // long-running install step that belongs behind explicit user consent in
-        // the UI; if the rootfs is missing PRoot falls back to /system/bin/sh.
-        val existing = connectionRepository.getAll().firstOrNull {
-            it.connectionType == "LOCAL" && it.resolvedLocalShellMode == shellMode
-        }
-        val profile = existing ?: run {
-            val seeded = ConnectionProfile(
-                label = defaultLabel, host = "localhost", username = "", port = 0, connectionType = "LOCAL",
-                useAndroidShell = shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL, localShellMode = shellMode.name,
-            )
-            connectionRepository.save(seeded)
-            connectionRepository.getAll()
-                .firstOrNull { it.connectionType == "LOCAL" && it.label == defaultLabel && it.resolvedLocalShellMode == shellMode }
-                ?: seeded
-        }
-        // Reuse a connected session for this profile if one is already
-        // alive — there's no point spinning up a second PRoot when the
-        // existing one is exactly what the agent wants. Multiple shells
-        // on the same profile is a valid pattern, but the simple "give
-        // me a sessionId I can type into" use case is best served by
-        // the shortest path.
-        val alive = if (reuse) {
-            localSessionManager.getSessionsForProfile(profile.id)
-                .firstOrNull { it.status == LocalSessionManager.SessionState.Status.CONNECTED }
-        } else null
-        val sessionId = alive?.sessionId ?: run {
-            // Keep CONNECTING until headless handles are installed and
-            // startHeadlessShell attaches atomically under sessionAttachLock (#555).
-            localSessionManager.registerSession(
-                profile.id, profile.label, shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL, profile.prootDistroId,
-                desktopEnv = desktopEnv, localShellMode = shellMode, localShellRoot = profile.localShellRoot, localWorkingDir = profile.localWorkingDir,
-                localColorPrompt = profile.localColorPrompt, localCustomPs1 = profile.localCustomPs1, localShellCommand = profile.localShellCommand,
-            )
-        }
+        val (profile, sessionId, alive) = localSessionManager.resolveOrRegisterAgentShell(
+            connectionRepository = connectionRepository,
+            shellMode = shellMode,
+            reuse = reuse,
+            desktopEnv = desktopEnv,
+        )
         // Spin up the PTY without a UI tab on top so the agent can
         // immediately type into the session. Idempotent — a no-op if
         // the user already has a terminal tab open on this profile.

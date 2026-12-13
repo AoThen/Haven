@@ -116,6 +116,8 @@
     <string name="settings_mouse_input_subtitle">Forward taps as clicks and long-press as right-click when apps like htop, mc, or vim enable mouse tracking</string>
     <string name="settings_right_click_title">Long-press sends right-click</string>
     <string name="settings_right_click_subtitle">Send right-click to terminal instead of starting text selection. Useful for tmux context menus</string>
+    <string name="settings_mouse_drag_title">One-finger drag forwards mouse drag</string>
+    <string name="settings_mouse_drag_subtitle">Forward one-finger drags to mouse-mode TUI apps instead of scrolling; use two fingers for local scrollback</string>
     <string name="settings_standard_keyboard_title">Voice input and autocomplete</string>
     <string name="settings_standard_keyboard_subtitle">Disables secure keyboard flags (password mode, no suggestions). Enables voice input, swipe typing, and word predictions — but the IME may learn typed passwords</string>
 
@@ -470,7 +472,7 @@
     <string name="settings_mcp_lan_subtitle_on">Enabled — also reachable at &lt;device-lan-ip&gt;:8730 on the local network</string>
     <string name="settings_mcp_lan_subtitle_off">Disabled — turn on for direct reach from a device on the same Wi-Fi/LAN</string>
     <string name="settings_mcp_https_title">Expose local HTTPS listener</string>
-    <string name="settings_mcp_https_subtitle_on">Enabled — also reachable at %1$s on loopback</string>
+    <string name="settings_mcp_https_subtitle_on">Enabled — reachable at %1$s locally (and forwarded over MCP over SSH when connected)</string>
     <string name="settings_mcp_https_subtitle_off">Disabled — turn on for on-device MCP clients that require https://127.0.0.1</string>
     <string name="settings_mcp_https_copy_url_title">Copy HTTPS agent endpoint URL</string>
     <string name="settings_mcp_https_export_ca_title">Export local HTTPS root CA (.crt)</string>
@@ -488,6 +490,8 @@
     <string name="settings_mcp_trust_loopback_subtitle_on">Enabled — local clients (127.0.0.1) connect without pairing or approval prompts. Wi-Fi/LAN and WireGuard clients still prompt.</string>
     <string name="settings_mcp_trust_loopback_subtitle_off">Disabled — even local clients must be paired and approve each request</string>
     <string name="settings_mcp_copy_url_title">Copy agent endpoint URL</string>
+    <string name="settings_mcp_endpoint_scope_ssh">%1$s (forwarded on %2$s)</string>
+    <string name="settings_mcp_endpoint_scope_local">%1$s (device-local)</string>
     <string name="settings_mcp_url_copied_toast">Endpoint copied</string>
     <string name="settings_mcp_copy_config_title">Copy MCP client config</string>
     <string name="settings_mcp_copy_config_subtitle">Standard JSON snippet to paste into any MCP client</string>
@@ -706,4 +710,14 @@ Every private key already stored in Haven will need to be imported or generated 
     <string name="settings_desktop_scroll_speed_hint">Higher scrolls further per swipe. Applies when the desktop toolbar\'s two-finger mode is set to scroll.</string>
     <string name="settings_desktop_scroll_inertia_title">Desktop scroll momentum</string>
     <string name="settings_desktop_scroll_inertia_subtitle">A two-finger flick keeps the remote scrolling and eases to a stop, like a laptop trackpad</string>
+    <string name="settings_agent_sign_title">Ask before forwarded key use</string>
+    <string name="settings_agent_sign_explain">Each time a server asks a forwarded key (Forward agent) to sign, Haven asks you first and shows which connection asked. In the background a notification asks. If you do not answer within the wait time, the request is refused.</string>
+    <string name="settings_agent_sign_timeout_title">Wait time before refusing</string>
+    <string name="settings_agent_sign_timeout_value">%1$d seconds</string>
+    <string name="settings_agent_sign_off">Off (sign without asking)</string>
+    <string name="settings_agent_sign_tap">Tap Allow or Deny</string>
+    <string name="settings_agent_sign_biometric">Fingerprint or screen lock</string>
+    <string name="settings_section_tunnels">Tunnels</string>
+    <string name="settings_manage_tunnels_title">Manage tunnels</string>
+    <string name="settings_manage_tunnels_subtitle">Configure WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil, and stunnel (TLS) tunnels and local proxies</string>
 </resources>

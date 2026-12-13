@@ -104,6 +104,8 @@ class ConnectionsViewModelSessionTest {
     // SshKey and break the row the test means to resolve.
     private lateinit var certRenewalGate: sh.haven.core.stepca.CertRenewalGate
     private lateinit var desktopSessionRegistry: sh.haven.core.data.desktop.DesktopSessionRegistry
+    private lateinit var biometricGate: sh.haven.core.data.keystore.BiometricGate
+    private lateinit var stunnelProfileSessionManager: sh.haven.core.tunnel.StunnelProfileSessionManager
     private val tunnelResolver: sh.haven.core.tunnel.TunnelResolver = mockk(relaxed = true)
     private lateinit var viewModel: ConnectionsViewModel
 
@@ -113,6 +115,10 @@ class ConnectionsViewModelSessionTest {
 
         appContext = mockk(relaxed = true)
         desktopSessionRegistry = sh.haven.core.data.desktop.DesktopSessionRegistry()
+        biometricGate = mockk(relaxed = true)
+        stunnelProfileSessionManager = mockk(relaxed = true) {
+            every { sessions } returns MutableStateFlow(emptyMap())
+        }
         repository = mockk(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
@@ -285,7 +291,7 @@ class ConnectionsViewModelSessionTest {
                 coEvery { rediscover(any()) } returns null
             },
             usbipForwarder = mockk(relaxed = true),
-            biometricGate = mockk(relaxed = true),
+            biometricGate = biometricGate,
             pendingAuthPromptHolder = mockk(relaxed = true),
             sessionSelectionHolder = mockk(relaxed = true),
             openAiSessionManager = openAiSessionManager,
@@ -295,6 +301,7 @@ class ConnectionsViewModelSessionTest {
                     sh.haven.core.data.repository.ConnectionPreflight.Result.Proceed(firstArg())
                 }
             },
+            stunnelProfileSessionManager = stunnelProfileSessionManager,
         )
 
     @After
@@ -472,6 +479,43 @@ class ConnectionsViewModelSessionTest {
         }
         // And the reconnect path re-resolves it, same contract as the direct path.
         verify { sshSessionManager.setReconnectProxyProvider("jump-sess", any()) }
+    }
+
+    @Test
+    fun `a jump profile with SPA configured sends its SPA packet before dialing`() = runTest {
+        val jp = jumpProfile("PASSWORD").copy(
+            host = "router.example",
+            sshPassword = "pw",
+            spaKey = "0123456789abcdef",
+            spaAccessSpec = "tcp/22",
+            spaPort = 62201,
+        )
+        every { sshSessionManager.getSessionsForProfile("jump") } returns emptyList()
+        coEvery { repository.getById("jump") } returns jp
+        every { sshSessionManager.registerSession("jump", any(), any(), any()) } returns "jump-sess"
+        coEvery { spaSender.send(any(), any()) } returns
+            SpaResult(packetLen = 152, totalDurationMs = 50, error = null)
+        val jumpClient = mockk<sh.haven.core.ssh.SshConnection>(relaxed = true)
+        coEvery {
+            jumpClient.connect(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            val preConnect = arg<(suspend () -> Unit)?>(6)
+            preConnect?.invoke()
+            null
+        }
+        viewModel.jumpClientFactory = { jumpClient }
+
+        val (sessionId, reused) = viewModel.connectJumpHost("jump", password = "")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("jump-sess", sessionId)
+        assertFalse("expected a newly opened jump session, not a reuse", reused)
+        coVerify(exactly = 1) {
+            spaSender.send(
+                "router.example",
+                match { it.accessSpec == "tcp/22" && it.spaPort == 62201 },
+            )
+        }
     }
 
     private fun skKey() = SshKey(
@@ -1370,7 +1414,7 @@ class ConnectionsViewModelSessionTest {
         val spice = ConnectionProfile(
             id = "spice-1", label = "Debian 13", host = "192.168.122.50",
             port = 5900, username = "", connectionType = "SPICE",
-            spicePort = 5900, keyboardLayout = "es-ES",
+            spicePort = 5900, spiceCompression = "LZ4", keyboardLayout = "es-ES",
         )
         viewModel.connect(spice, "")
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1378,6 +1422,7 @@ class ConnectionsViewModelSessionTest {
         assertNotNull(viewModel.navigateToSpice.value)
         assertEquals("192.168.122.50", viewModel.navigateToSpice.value!!.host)
         assertEquals("es-ES", viewModel.navigateToSpice.value!!.keyboardLayout)
+        assertEquals("LZ4", viewModel.navigateToSpice.value!!.compression)
     }
 
     @Test
@@ -1793,6 +1838,59 @@ class ConnectionsViewModelSessionTest {
     }
 
     @Test
+    fun `prepareQuickConnect with ssh -D and -N applies ephemeral SOCKS5 forward without shell or saving`() = runTest {
+        val ephemeral = viewModel.prepareQuickConnect("ssh -D 1080 -N alice@proxy.example.com -p 2222")
+        org.junit.Assert.assertNotNull(ephemeral)
+        assertTrue(ephemeral!!.ephemeral)
+        assertTrue(ephemeral.tunnelOnly)
+        assertEquals("alice", ephemeral.username)
+        assertEquals("proxy.example.com", ephemeral.host)
+        assertEquals(2222, ephemeral.port)
+
+        every { sshSessionManager.registerSession(ephemeral.id, any(), any()) } returns "qc-socks-sess"
+        every { sshSessionManager.isClientShared("qc-socks-sess") } returns false
+        every { sshSessionManager.getSession("qc-socks-sess") } returns null
+        every { sshSessionManager.getConnectionConfigForProfile(ephemeral.id) } returns null
+        every { sshSessionManager.applyPortForwards(eq("qc-socks-sess"), any()) } returns true
+        every { preferencesRepository.mcpTunnelEndpointProfileId } returns flowOf(null)
+        coEvery { portForwardRepository.getEnabledForProfile(ephemeral.id) } returns emptyList()
+        viewModel.clientFactory = { _ ->
+            mockk<sh.haven.core.ssh.SshConnection>(relaxed = true).also {
+                coEvery { it.connect(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns null
+            }
+        }
+
+        viewModel.connect(ephemeral, password = "secret", rememberPassword = null)
+        val deadline = System.currentTimeMillis() + 10_000
+        var connectedUpdated = false
+        while (!connectedUpdated && viewModel.error.value == null && System.currentTimeMillis() < deadline) {
+            testDispatcher.scheduler.advanceUntilIdle()
+            Thread.sleep(20)
+            connectedUpdated = runCatching {
+                verify {
+                    sshSessionManager.updateStatus(
+                        "qc-socks-sess",
+                        SshSessionManager.SessionState.Status.CONNECTED,
+                    )
+                }
+                true
+            }.getOrDefault(false)
+        }
+
+        assertNull("error was: ${viewModel.error.value}", viewModel.error.value)
+        assertNull("tunnelOnly (-N) quick connect must not navigate to terminal", viewModel.navigateToTerminal.value)
+        coVerify(exactly = 0) { sshSessionManager.openShellAndAwaitReady(any(), any(), any()) }
+        val fwdSlot = slot<List<SshSessionManager.PortForwardInfo>>()
+        verify(exactly = 1) { sshSessionManager.applyPortForwards(eq("qc-socks-sess"), capture(fwdSlot)) }
+        assertEquals(1, fwdSlot.captured.size)
+        val fwd = fwdSlot.captured.single()
+        assertEquals(SshSessionManager.PortForwardType.DYNAMIC, fwd.type)
+        assertEquals("127.0.0.1", fwd.bindAddress)
+        assertEquals(1080, fwd.bindPort)
+        coVerify(exactly = 0) { repository.save(any()) }
+    }
+
+    @Test
     fun `glkvm profile without stored password prompts instead of dialling empty passwd and remembers when requested`() = runTest {
         val glkvm = ConnectionProfile(
             id = "glkvm-1",
@@ -2082,5 +2180,125 @@ class ConnectionsViewModelSessionTest {
             "ki-remembered-pw",
             savedProfiles.last().sshPassword,
         )
+    }
+
+    @Test
+    fun `locked connection blocks unlock and deletion until fresh BiometricGate ALLOW`() = runTest {
+        val id = "locked-prod-1"
+        val key = sh.haven.core.data.preferences.ProtectedItemKey.connection(id)
+
+        // Locking an unlocked connection requires no prompt.
+        coEvery { preferencesRepository.isItemLocked(key) } returns false
+        viewModel.toggleConnectionLocked(id, "Unlock connection", "Authenticate")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 0) { biometricGate.request(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { preferencesRepository.setItemLocked(key, true) }
+
+        // While locked, a denied unlock leaves the lock intact.
+        coEvery { preferencesRepository.isItemLocked(key) } returns true
+        coEvery {
+            biometricGate.request(
+                label = "Unlock connection",
+                detail = "Authenticate",
+                timeoutMs = any(),
+                signature = null,
+                requireFreshAuth = true,
+            )
+        } returns sh.haven.core.data.keystore.BiometricGate.Decision.DENY
+
+        viewModel.toggleConnectionLocked(id, "Unlock connection", "Authenticate")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 0) { preferencesRepository.setItemLocked(key, false) }
+
+        // While locked, deleteConnection also fails closed when auth is denied.
+        coEvery {
+            biometricGate.request(
+                label = "Delete locked connection",
+                detail = "Authenticate",
+                timeoutMs = any(),
+                signature = null,
+                requireFreshAuth = true,
+            )
+        } returns sh.haven.core.data.keystore.BiometricGate.Decision.DENY
+        viewModel.deleteConnection(id, "Delete locked connection", "Authenticate")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 0) { repository.delete(id) }
+
+        // Explicit ALLOW permits deletion and clears protected-item metadata.
+        coEvery {
+            biometricGate.request(
+                label = "Delete locked connection",
+                detail = "Authenticate",
+                timeoutMs = any(),
+                signature = null,
+                requireFreshAuth = true,
+            )
+        } returns sh.haven.core.data.keystore.BiometricGate.Decision.ALLOW
+        viewModel.deleteConnection(id, "Delete locked connection", "Authenticate")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { repository.delete(id) }
+        coVerify(exactly = 1) { preferencesRepository.clearProtectedItem(key) }
+    }
+
+    @Test
+    fun `TLS transport profile connects with port forwards and hot-updates rules live`() = runTest {
+        val tlsProfile = ConnectionProfile(
+            id = "p-tls-gw",
+            label = "My TLS Tunnel",
+            host = "stunnel.example.com",
+            port = 443,
+            username = "",
+            connectionType = "TLS",
+            tunnelConfigId = "t-stunnel-99",
+        )
+        val rule1 = sh.haven.core.data.db.entities.PortForwardRule(
+            id = "pf-1",
+            profileId = "p-tls-gw",
+            type = sh.haven.core.data.db.entities.PortForwardRule.Type.LOCAL,
+            bindAddress = "127.0.0.1",
+            bindPort = 15432,
+            targetHost = "db.internal",
+            targetPort = 5432,
+        )
+        every { portForwardRepository.observeForProfile("p-tls-gw") } returns flowOf(listOf(rule1))
+        val connectedState = sh.haven.core.tunnel.StunnelProfileSessionManager.SessionState(
+            sessionId = "tls-p-tls-gw",
+            profileId = "p-tls-gw",
+            label = "My TLS Tunnel",
+            status = sh.haven.core.tunnel.StunnelProfileSessionManager.SessionState.Status.CONNECTED,
+        )
+        coEvery {
+            stunnelProfileSessionManager.connect(
+                profileId = "p-tls-gw",
+                label = "My TLS Tunnel",
+                tunnelConfigId = "t-stunnel-99",
+                rules = listOf(rule1),
+            )
+        } returns connectedState
+
+        viewModel.connect(tlsProfile, "")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) {
+            stunnelProfileSessionManager.connect("p-tls-gw", "My TLS Tunnel", "t-stunnel-99", listOf(rule1))
+        }
+
+        // Live rule save + delete delegates to stunnelProfileSessionManager when CONNECTED.
+        every { stunnelProfileSessionManager.getSessionForProfile("p-tls-gw") } returns connectedState
+        val rule2 = sh.haven.core.data.db.entities.PortForwardRule(
+            id = "pf-2",
+            profileId = "p-tls-gw",
+            type = sh.haven.core.data.db.entities.PortForwardRule.Type.DYNAMIC,
+            bindAddress = "127.0.0.1",
+            bindPort = 11080,
+        )
+        viewModel.savePortForwardRule(rule2)
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { portForwardRepository.save(rule2) }
+        coVerify(exactly = 1) { stunnelProfileSessionManager.upsertRule("p-tls-gw", rule2) }
+
+        viewModel.deletePortForwardRule("pf-1", "p-tls-gw")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { stunnelProfileSessionManager.removeRule("p-tls-gw", "pf-1") }
+        coVerify(exactly = 1) { portForwardRepository.delete("pf-1") }
     }
 }

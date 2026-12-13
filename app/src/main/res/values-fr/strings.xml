@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">Support</string>
     <string name="common_unlock">Déverrouiller</string>
+    <string name="share_intake_saved_one">Enregistré dans Téléchargements : %1$s</string>
+    <string name="share_intake_saved_many">%1$d fichiers enregistrés dans Téléchargements</string>
+    <string name="share_intake_partial">%1$d fichiers sur %2$d enregistrés dans Téléchargements</string>
+    <string name="share_intake_failed">Échec de sauvegarde du fichier partagé dans Téléchargements</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">Maintenir les connexions ?</string>
@@ -87,10 +91,10 @@
     <string name="app_desktop_delete_distro_confirm_title">Supprimer %1$s ?</string>
     <string name="app_desktop_delete_distro_confirm_body">Ceci efface le rootfs et récupère son espace disque. Les paquets que vous avez installés et les fichiers de cette distribution seront perdus. Elle sera reconfigurée à la prochaine ouverture.</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d Mo)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — émulé, plus lent  (~%3$d Mo)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (émulé : plus lent, consomme plus de batterie, ~%3$d Mo)</string>
     <string name="app_desktop_add_distro_confirm_title">Télécharger %1$s ?</string>
     <string name="app_desktop_add_distro_confirm_body">Cela télécharge et extrait le rootfs, environ %1$d Mo. Cela peut prendre un moment sur une connexion lente.</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">Cela télécharge et extrait le rootfs %1$s pour une utilisation émulée, environ %2$d Mo. Cela peut prendre un moment sur une connexion lente.</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">Cela télécharge et extrait le rootfs %1$s pour l\'émulation QEMU, environ %2$d Mo. Les distributions émulées sont plus lentes et consomment davantage de processeur et de batterie que les distributions natives. Cela peut prendre un moment sur une connexion lente.</string>
     <string name="app_desktop_usb_drive_picker_title">Quel disque USB ouvrir ?</string>
     <string name="app_desktop_usb_route_title">Comment ouvrir %1$s ?</string>
     <string name="app_desktop_usb_route_body">Android a monté ce disque sous « %1$s ». Parcourez-le directement (rapide) ou ouvrez-le dans une petite VM Linux — démarrage plus lent, mais elle lit les systèmes de fichiers qu\'Android ne sait pas lire, comme les partitions ext4/GPT et LUKS.</string>
@@ -223,6 +227,11 @@
     <string name="app_system_vm_import_gpu">Accélération GPU</string>
     <string name="app_system_vm_import_uefi">Micrologiciel UEFI (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">Redirections de ports TCP locaux</string>
+    <string name="app_system_vm_import_ports_hint">Paires host:guest facultatives sur 127.0.0.1 (ex. 2222:22, 5555:5555 pour SSH ou ADB ; port hôte 1024–65535).</string>
+    <string name="app_system_vm_edit_ports_cd">Redirections de ports pour %1$s</string>
+    <string name="app_system_vm_edit_ports_title">Redirections de ports · %1$s</string>
+    <string name="app_system_vm_running_with_ports">En cours · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">Bureau d\'invité UML</string>
@@ -428,4 +437,59 @@
     <string name="widget_config_sort_saved">Ordre enregistré</string>
     <string name="widget_config_sort_recent">Récemment connectées d’abord</string>
     <string name="widget_config_save">Enregistrer</string>
+    <string name="agent_sign_title">Autoriser l\'utilisation de la clé SSH ?</string>
+    <string name="agent_sign_from">De : %1$s</string>
+    <string name="agent_sign_key">Clé : %1$s</string>
+    <string name="agent_sign_explain">Quelque chose sur cette connexion a demandé à votre agent transféré de signer avec cette clé.</string>
+    <string name="agent_sign_allow">Autoriser</string>
+    <string name="agent_sign_deny">Refuser</string>
+    <string name="agent_sign_prompt_subtitle">%1$s, clé %2$s</string>
+    <string name="agent_sign_channel_name">Demandes d\'utilisation de clé SSH</string>
+    <string name="agent_sign_channel_desc">Demande avant qu\'une clé d\'agent SSH transférée ne signe. Refusé sans réponse dans le délai choisi dans les paramètres.</string>
+    <string name="agent_sign_notif_title">Utilisation de clé SSH : %1$s</string>
+    <string name="agent_sign_notif_tap">La clé %1$s veut signer. Autoriser ?</string>
+    <string name="agent_sign_notif_verify">La clé %1$s veut signer. Touchez pour vérifier dans Haven.</string>
+    <string name="agent_sign_notif_timeout">Refusé automatiquement dans %1$d s sans réponse.</string>
+    <string name="agent_sign_notif_public_title">Demande d\'utilisation de clé SSH</string>
+    <string name="agent_sign_notif_public_text">Déverrouillez pour répondre.</string>
+    <string name="agent_sign_purpose_login">But : connexion en tant que %1$s</string>
+    <string name="agent_sign_purpose_sshsig">But : signer des données (étiquette %1$s)</string>
+    <string name="agent_sign_purpose_unknown">But : non reconnu</string>
+    <string name="app_desktop_spice_compression_cd">Compression d\'image SPICE</string>
+    <string name="app_desktop_spice_compression_auto">Auto (défaut du serveur)</string>
+    <string name="app_desktop_spice_compression_off">Désactivé (non compressé)</string>
+    <string name="app_desktop_pull_oci_image">Télécharger une image OCI / Docker…</string>
+    <string name="app_desktop_oci_dialog_title">Télécharger une image OCI / Docker</string>
+    <string name="app_desktop_oci_description">Téléchargez une image publique directement depuis Docker Hub, GHCR, Quay ou un autre registre OCI v2 et extrayez ses couches dans un rootfs invité sans démon de conteneur.</string>
+    <string name="app_desktop_oci_ref_hint">Référence d\'image (ex. ubuntu:24.04 ou ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">Architecture</string>
+    <string name="app_desktop_oci_auto">Auto</string>
+    <string name="app_desktop_oci_confirm">Télécharger</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d Mo</string>
+    <string name="app_recipe_catalog_button">Parcourir le catalogue…</string>
+    <string name="app_recipe_catalog_title">Catalogue de recettes invitées</string>
+    <string name="app_recipe_catalog_description">Parcourez les recettes de fenêtres applicatives et de services depuis l\'URL du catalogue. Inspectez les scripts shell générés avant l\'ajout.</string>
+    <string name="app_recipe_catalog_url_label">URL HTTPS du catalogue</string>
+    <string name="app_recipe_catalog_reload">Charger</string>
+    <string name="app_recipe_catalog_reset_url">Réinitialiser l\'URL</string>
+    <string name="app_recipe_catalog_search_label">Filtrer les recettes</string>
+    <string name="app_recipe_catalog_compatible_only">Compatible avec la distribution active</string>
+    <string name="app_recipe_catalog_inspect_script">Script</string>
+    <string name="app_recipe_catalog_already_added">Ajoutée</string>
+    <string name="app_recipe_catalog_empty">Aucune recette correspondante dans ce catalogue.</string>
+    <string name="app_recipe_catalog_add_selected">Ajouter la sélection (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">Fenêtres applicatives (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">Services invités (%1$d)</string>
+    <string name="app_recipe_catalog_back">Retour</string>
+    <string name="app_item_pin">Épingler en haut</string>
+    <string name="app_item_unpin">Désépingler</string>
+    <string name="app_item_lock">Verrouiller contre la suppression</string>
+    <string name="app_item_unlock">Déverrouiller</string>
+    <string name="app_item_pinned_cd">Épinglé</string>
+    <string name="app_item_locked_cd">Verrouillé</string>
+    <string name="app_item_auth_unlock_title">Déverrouiller l\'élément</string>
+    <string name="app_item_auth_delete_title">Supprimer l\'élément verrouillé</string>
+    <string name="app_item_auth_subtitle">Authentifiez-vous pour modifier %1$s</string>
+    <string name="app_system_vm_delete_confirm_title">Supprimer %1$s ?</string>
+    <string name="app_system_vm_delete_confirm_body">Cela supprime définitivement l\'image disque de la machine virtuelle du stockage de l\'appareil.</string>
 </resources>

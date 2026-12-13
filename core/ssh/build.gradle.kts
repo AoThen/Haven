@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "sh.haven.core.ssh"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 26
@@ -20,6 +21,14 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+
+    // Opt-in rig for the hybrid host key tests: -Dtest.haven.sshRigPort=<port> and the other
+    // test.haven.sshRig* properties (see SshHybridHostKeyRigTest). Without them those tests skip.
+    tasks.withType<Test>().configureEach {
+        System.getProperties().stringPropertyNames()
+            .filter { it.startsWith("test.haven.sshRig") }
+            .forEach { systemProperty(it, System.getProperty(it)) }
     }
 
     // The SSH Authentication API is a bound AIDL service (#487). The

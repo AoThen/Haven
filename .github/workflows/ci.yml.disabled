@@ -193,7 +193,7 @@ jobs:
       - name: Run link2symlink and net-policy tests
         run: |
           cd build-proot/proot-termux/tests
-          for t in test-l2s-refcount.sh test-l2s-dir.sh test-l2s-broken-chain.sh test-l2s-guest-dir.sh test-net-policy.sh; do
+          for t in test-l2s-refcount.sh test-l2s-dir.sh test-l2s-broken-chain.sh test-l2s-guest-dir.sh test-l2s-cng-compat.sh test-net-policy.sh test-sysvipc-shmat-remap.sh; do
             echo "=== $t"
             env PROOT="$PWD/../src/proot" sh -e "$t"
           done
@@ -295,18 +295,18 @@ jobs:
         run: cargo build --locked
 
       - name: Set up JDK 21
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654  # v5.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699  # v4.0.1
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd  # v4.0.4
         with:
           packages: platform-tools
 
       - name: Install Android platforms, CMake, and NDK
-        run: sdkmanager "platforms;android-36" "platforms;android-37.0" "cmake;3.31.6" "ndk;29.0.14206865"
+        run: sdkmanager "platforms;android-36" "platforms;android-37.0" "platforms;android-37.1" "cmake;3.31.6" "ndk;29.0.14206865"
 
       - name: Install Android Rust and Go binding tools
         run: |
@@ -396,6 +396,45 @@ jobs:
         run: |
           bash host/linux-sandbox/install.sh --check
           python3 -I host/linux-sandbox/test_sandbox_bundle.py
+
+  # #957: OpenSSH 10.6 can be set up with ssh-mldsa44-ed25519 as its only host
+  # key type. The rig tests in core:ssh (SshHybridHostKeyRigTest) skip themselves
+  # unless the rig properties are set, so this job is the only place they run:
+  # against a real OpenSSH of that version in Docker, on the runner's loopback.
+  ssh-hybrid-rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b11  # v7.0.1
+        with:
+          submodules: false
+      - uses: ./.github/actions/init-submodules-with-retry
+      - uses: ./.github/actions/setup-toolchain
+      - name: Start an OpenSSH 10.6 server that offers only the hybrid host key
+        run: |
+          set -eu
+          docker build -t haven-ssh-hybrid-rig core/ssh/src/test/resources/hybrid-sshd
+          docker run -d --rm --name hybrid-rig -p 127.0.0.1:2222:22 haven-ssh-hybrid-rig
+          # sshd runs with -e (logs to stderr) and docker logs forwards the
+          # container's stderr to the client's stderr, so 2>&1 is required or
+          # grep sees empty stdin. Wait for that log line itself: a TCP probe
+          # succeeds the moment docker-proxy binds the host port, before sshd
+          # is listening, which raced the grep on the first CI run.
+          for i in $(seq 1 30); do
+            if docker logs hybrid-rig 2>&1 | grep -q "Server listening"; then break; fi
+            sleep 1
+          done
+          docker logs hybrid-rig 2>&1 | grep "Server listening"
+          docker cp hybrid-rig:/rig-user-key /tmp/rig-user-key
+          chmod 600 /tmp/rig-user-key
+      - name: Run the hybrid host key rig tests
+        run: >-
+          ./gradlew :core:ssh:testDebugUnitTest
+          --tests "sh.haven.core.ssh.SshHybridHostKeyRigTest"
+          -PskipWaylandNatives=true -PskipFfmpegNatives=true -PskipUml=true
+          -Dtest.haven.sshRigPort=2222
+          -Dtest.haven.sshRigUser=root
+          -Dtest.haven.sshRigKey=/tmp/rig-user-key
 
   # Full Android lint is slow (~13 min) and rarely catches a per-commit
   # regression the tests don't — so it runs on PRs and the nightly schedule,

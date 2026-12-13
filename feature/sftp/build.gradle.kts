@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "sh.haven.feature.sftp"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 26
@@ -33,6 +34,8 @@ dependencies {
     implementation(project(":feature:editor"))
     implementation(project(":feature:imagetools"))
     implementation(project(":feature:preview"))
+    implementation(project(":feature:archive"))
+    implementation(project(":core:local"))
     implementation(project(":core:mosh"))
     implementation(project(":core:et"))
     implementation(project(":core:reticulum"))

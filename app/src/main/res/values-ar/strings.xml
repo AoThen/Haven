@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">الدعم</string>
     <string name="common_unlock">فتح القفل</string>
+    <string name="share_intake_saved_one">تم الحفظ في التنزيلات: %1$s</string>
+    <string name="share_intake_saved_many">تم حفظ %1$d ملفات في التنزيلات</string>
+    <string name="share_intake_partial">تم حفظ %1$d من أصل %2$d ملفات في التنزيلات</string>
+    <string name="share_intake_failed">تعذّر حفظ الملف المشترك في التنزيلات</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">إبقاء الاتصالات نشطة؟</string>
@@ -87,10 +91,10 @@
     <string name="app_desktop_delete_distro_confirm_title">حذف %1$s؟</string>
     <string name="app_desktop_delete_distro_confirm_body">يؤدي هذا إلى محو نظام الملفات الجذري (rootfs) واسترجاع مساحته على القرص. ستفقد الحزم التي ثبّتها والملفات الموجودة في هذه التوزيعة. ستتم إعادة تهيئتها في المرة التالية التي تفتحها فيها.</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d MB)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — عبر المحاكاة، أبطأ  (~%3$d MB)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (عبر المحاكاة: أبطأ، استهلاك أعلى للبطارية، ~%3$d MB)</string>
     <string name="app_desktop_add_distro_confirm_title">تنزيل %1$s؟</string>
     <string name="app_desktop_add_distro_confirm_body">يؤدي هذا إلى تنزيل واستخراج نظام الجذر rootfs، حوالي %1$d ميغابايت. قد يستغرق بعض الوقت على اتصال بطيء.</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">يؤدي هذا إلى تنزيل واستخراج نظام الجذر rootfs لـ %1$s للاستخدام المحاكى، حوالي %2$d ميغابايت. قد يستغرق بعض الوقت على اتصال بطيء.</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">يؤدي هذا إلى تنزيل واستخراج نظام الجذر rootfs لـ %1$s لمحاكاة QEMU، حوالي %2$d ميغابايت. تعمل التوزيعات المحاكاة ببطء أكبر وتستهلك قدراً أكبر من المعالج والبطارية مقارنةً بالتوزيعات الأصلية. قد يستغرق الأمر بعض الوقت على اتصال بطيء.</string>
     <string name="app_desktop_usb_drive_picker_title">أي محرك أقراص USB تريد فتحه؟</string>
     <string name="app_desktop_usb_route_title">كيف تريد فتح %1$s؟</string>
     <string name="app_desktop_usb_route_body">ركّب أندرويد هذا القرص باسم “%1$s”. تصفحه مباشرة (أسرع)، أو افتحه داخل آلة لينكس افتراضية صغيرة — أبطأ في الإقلاع، لكنها تقرأ أنظمة ملفات لا يستطيع أندرويد قراءتها، مثل أقسام ext4/GPT وLUKS.</string>
@@ -223,6 +227,11 @@
     <string name="app_system_vm_import_gpu">تسريع معالج الرسوميات (GPU)</string>
     <string name="app_system_vm_import_uefi">برنامج UEFI الثابت (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm، Windows 11)</string>
+    <string name="app_system_vm_import_ports">توجيه منافذ TCP المحلية</string>
+    <string name="app_system_vm_import_ports_hint">أزواج host:guest اختيارية على 127.0.0.1 (مثل 2222:22 أو 5555:5555 لـ SSH أو ADB؛ منفذ المضيف 1024–65535).</string>
+    <string name="app_system_vm_edit_ports_cd">توجيه المنافذ لـ %1$s</string>
+    <string name="app_system_vm_edit_ports_title">توجيه المنافذ · %1$s</string>
+    <string name="app_system_vm_running_with_ports">قيد التشغيل · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">سطح مكتب ضيف UML</string>
@@ -444,4 +453,59 @@
     <string name="widget_config_sort_saved">الترتيب المحفوظ</string>
     <string name="widget_config_sort_recent">المتصل بها مؤخرًا أولاً</string>
     <string name="widget_config_save">حفظ</string>
+    <string name="agent_sign_title">السماح باستخدام مفتاح SSH؟</string>
+    <string name="agent_sign_from">من: %1$s</string>
+    <string name="agent_sign_key">المفتاح: %1$s</string>
+    <string name="agent_sign_explain">طلب شيء ما على هذا الاتصال من الوكيل المُمرَّر التوقيع بهذا المفتاح.</string>
+    <string name="agent_sign_allow">سماح</string>
+    <string name="agent_sign_deny">رفض</string>
+    <string name="agent_sign_prompt_subtitle">%1$s، المفتاح %2$s</string>
+    <string name="agent_sign_channel_name">طلبات استخدام مفتاح SSH</string>
+    <string name="agent_sign_channel_desc">يسأل قبل أن يوقّع مفتاح وكيل SSH المُمرَّر. يُرفض الطلب إذا لم تتم الإجابة خلال مدة الانتظار المحددة في الإعدادات.</string>
+    <string name="agent_sign_notif_title">استخدام مفتاح SSH: %1$s</string>
+    <string name="agent_sign_notif_tap">المفتاح %1$s يريد التوقيع. هل تسمح؟</string>
+    <string name="agent_sign_notif_verify">المفتاح %1$s يريد التوقيع. انقر للتحقق في Haven.</string>
+    <string name="agent_sign_notif_timeout">يُرفض تلقائيًا بعد %1$d ث إذا لم تُجب.</string>
+    <string name="agent_sign_notif_public_title">طلب استخدام مفتاح SSH</string>
+    <string name="agent_sign_notif_public_text">افتح القفل للإجابة.</string>
+    <string name="agent_sign_purpose_login">الغرض: تسجيل الدخول باسم %1$s</string>
+    <string name="agent_sign_purpose_sshsig">الغرض: توقيع بيانات (التسمية %1$s)</string>
+    <string name="agent_sign_purpose_unknown">الغرض: غير معروف</string>
+    <string name="app_desktop_spice_compression_cd">ضغط صور SPICE</string>
+    <string name="app_desktop_spice_compression_auto">تلقائي (افتراضي الخادم)</string>
+    <string name="app_desktop_spice_compression_off">إيقاف (بدون ضغط)</string>
+    <string name="app_desktop_pull_oci_image">سحب صورة OCI / Docker…</string>
+    <string name="app_desktop_oci_dialog_title">سحب صورة OCI / Docker</string>
+    <string name="app_desktop_oci_description">نزّل صورة حاوية عامة مباشرة من Docker Hub أو GHCR أو Quay أو أي سجل OCI v2 واستخرج طبقاتها إلى نظام جذر ضيف بدون خدمة حاويات.</string>
+    <string name="app_desktop_oci_ref_hint">مرجع الصورة (مثل ubuntu:24.04 أو ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">المعمارية</string>
+    <string name="app_desktop_oci_auto">تلقائي</string>
+    <string name="app_desktop_oci_confirm">سحب</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d م.ب</string>
+    <string name="app_recipe_catalog_button">تصفح الفهرس…</string>
+    <string name="app_recipe_catalog_title">فهرس وصفات الضيف</string>
+    <string name="app_recipe_catalog_description">تصفح وصفات نوافذ التطبيقات والخدمات من رابط الفهرس. راجع أوامر الصدفة المولدة قبل الإضافة.</string>
+    <string name="app_recipe_catalog_url_label">رابط HTTPS للفهرس</string>
+    <string name="app_recipe_catalog_reload">تحميل</string>
+    <string name="app_recipe_catalog_reset_url">إعادة تعيين الرابط</string>
+    <string name="app_recipe_catalog_search_label">تصفية الوصفات</string>
+    <string name="app_recipe_catalog_compatible_only">متوافق مع التوزيعة النشطة</string>
+    <string name="app_recipe_catalog_inspect_script">السكربت</string>
+    <string name="app_recipe_catalog_already_added">مضاف</string>
+    <string name="app_recipe_catalog_empty">لا توجد وصفات مطابقة في هذا الفهرس.</string>
+    <string name="app_recipe_catalog_add_selected">إضافة المحدد (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">نوافذ التطبيقات (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">خدمات الضيف (%1$d)</string>
+    <string name="app_recipe_catalog_back">رجوع</string>
+    <string name="app_item_pin">تثبيت في الأعلى</string>
+    <string name="app_item_unpin">إلغاء التثبيت</string>
+    <string name="app_item_lock">قفل ضد الحذف</string>
+    <string name="app_item_unlock">إلغاء القفل</string>
+    <string name="app_item_pinned_cd">مثبت</string>
+    <string name="app_item_locked_cd">مقفل</string>
+    <string name="app_item_auth_unlock_title">إلغاء قفل العنصر</string>
+    <string name="app_item_auth_delete_title">حذف العنصر المقفل</string>
+    <string name="app_item_auth_subtitle">يرجى المصادقة لتعديل %1$s</string>
+    <string name="app_system_vm_delete_confirm_title">حذف %1$s؟</string>
+    <string name="app_system_vm_delete_confirm_body">سيؤدي هذا إلى إزالة صورة قرص الجهاز الافتراضي نهائيًا من تخزين الجهاز.</string>
 </resources>

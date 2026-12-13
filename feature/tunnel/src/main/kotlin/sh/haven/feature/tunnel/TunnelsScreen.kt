@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
@@ -76,6 +77,9 @@ import sh.haven.core.data.db.entities.typeEnum
 import sh.haven.core.tunnel.AnyConnectConfigBlob
 import sh.haven.core.tunnel.NetbirdConfigBlob
 import sh.haven.core.tunnel.OpenVpnConfigBlob
+import sh.haven.core.tunnel.StunnelConfigBlob
+import sh.haven.core.tunnel.StunnelTrustMode
+import sh.haven.core.tunnel.StunnelUpstreamMode
 import sh.haven.core.tunnel.TailscaleConfigBlob
 import sh.haven.core.tunnel.UnderlayNetworkPreference
 import sh.haven.core.tunnel.WireguardUnderlayConfig
@@ -118,6 +122,7 @@ fun TunnelsScreen(
     val boundForwardPorts by viewModel.boundForwardPorts.collectAsState()
     val forwardRuleErrors by viewModel.forwardRuleErrors.collectAsState()
     val autoProxyGuests by viewModel.autoProxyGuests.collectAsState()
+    val stunnelProbeState by viewModel.stunnelProbeState.collectAsState()
     val error by viewModel.error.collectAsState()
     val message by viewModel.message.collectAsState()
 
@@ -208,10 +213,14 @@ fun TunnelsScreen(
                         val isStandaloneCapable = tunnel.typeEnum != TunnelConfigType.CLOUDFLARE_ACCESS
                         val underlayCarrierLabel = remember(tunnel.id, tunnel.configText, tunnels) {
                             val carrierId = when (tunnel.typeEnum) {
+                                TunnelConfigType.NETBIRD ->
+                                    NetbirdConfigBlob.parse(tunnel.configText)?.underlayTunnelId?.takeIf { it.isNotBlank() }
                                 TunnelConfigType.YGGDRASIL ->
                                     YggdrasilConfigBlob.parse(tunnel.configText)?.underlayTunnelId?.takeIf { it.isNotBlank() }
                                 TunnelConfigType.ANYCONNECT ->
                                     AnyConnectConfigBlob.parse(tunnel.configText)?.underlayTunnelId?.takeIf { it.isNotBlank() }
+                                TunnelConfigType.STUNNEL ->
+                                    StunnelConfigBlob.parse(tunnel.configText)?.underlayTunnelId?.takeIf { it.isNotBlank() }
                                 else -> null
                             }
                             carrierId?.let { cid ->
@@ -224,6 +233,14 @@ fun TunnelsScreen(
                                     WireguardUnderlayConfig.extract(String(tunnel.configText, Charsets.UTF_8))
                                 TunnelConfigType.ANYCONNECT -> {
                                     val blob = AnyConnectConfigBlob.parse(tunnel.configText)
+                                    if (blob != null && blob.underlayTunnelId.isBlank()) {
+                                        UnderlayNetworkPreference.fromStorage(blob.underlayNetwork)
+                                    } else {
+                                        UnderlayNetworkPreference.DEFAULT
+                                    }
+                                }
+                                TunnelConfigType.STUNNEL -> {
+                                    val blob = StunnelConfigBlob.parse(tunnel.configText)
                                     if (blob != null && blob.underlayTunnelId.isBlank()) {
                                         UnderlayNetworkPreference.fromStorage(blob.underlayNetwork)
                                     } else {
@@ -292,7 +309,12 @@ fun TunnelsScreen(
         AddTunnelDialog(
             initialType = effectiveInitialType,
             carrierTunnels = tunnels.filter { it.typeEnum != TunnelConfigType.CLOUDFLARE_ACCESS },
-            onDismiss = { showAddDialog = false },
+            onDismiss = {
+                viewModel.resetStunnelProbe()
+                showAddDialog = false
+            },
+            stunnelProbeState = stunnelProbeState,
+            onProbeStunnel = viewModel::probeStunnel,
             onSubmitWireguard = { label, configText, underlayNetwork ->
                 viewModel.addWireguardConfig(label, configText, underlayNetwork)
                 showAddDialog = false
@@ -301,8 +323,8 @@ fun TunnelsScreen(
                 viewModel.addTailscaleConfig(label, authKey, controlUrl)
                 showAddDialog = false
             },
-            onSubmitNetbird = { label, setupKey, managementUrl, rosenpass ->
-                viewModel.addNetbirdConfig(label, setupKey, managementUrl, rosenpass)
+            onSubmitNetbird = { label, setupKey, managementUrl, rosenpass, underlayTunnelId ->
+                viewModel.addNetbirdConfig(label, setupKey, managementUrl, rosenpass, underlayTunnelId)
                 showAddDialog = false
             },
             onSubmitYggdrasil = { label, peers, privateKey, listen, ifMTU, groupPassword, underlayTunnelId ->
@@ -317,6 +339,11 @@ fun TunnelsScreen(
                 viewModel.addAnyConnectConfig(label, form)
                 showAddDialog = false
             },
+            onSubmitStunnel = { label, form ->
+                viewModel.addStunnelConfig(label, form)
+                viewModel.resetStunnelProbe()
+                showAddDialog = false
+            },
         )
     } else {
         editTarget?.let { existing ->
@@ -326,7 +353,13 @@ fun TunnelsScreen(
                 carrierTunnels = tunnels.filter {
                     it.id != existing.id && it.typeEnum != TunnelConfigType.CLOUDFLARE_ACCESS
                 },
-                onDismiss = { editTarget = null; pendingEditId = null },
+                onDismiss = {
+                    viewModel.resetStunnelProbe()
+                    editTarget = null
+                    pendingEditId = null
+                },
+                stunnelProbeState = stunnelProbeState,
+                onProbeStunnel = viewModel::probeStunnel,
                 onSubmitWireguard = { label, configText, underlayNetwork ->
                     viewModel.updateWireguardConfig(existing.id, label, configText, underlayNetwork)
                     editTarget = null; pendingEditId = null
@@ -335,8 +368,8 @@ fun TunnelsScreen(
                     viewModel.updateTailscaleConfig(existing.id, label, authKey, controlUrl)
                     editTarget = null; pendingEditId = null
                 },
-                onSubmitNetbird = { label, setupKey, managementUrl, rosenpass ->
-                    viewModel.updateNetbirdConfig(existing.id, label, setupKey, managementUrl, rosenpass)
+                onSubmitNetbird = { label, setupKey, managementUrl, rosenpass, underlayTunnelId ->
+                    viewModel.updateNetbirdConfig(existing.id, label, setupKey, managementUrl, rosenpass, underlayTunnelId)
                     editTarget = null; pendingEditId = null
                 },
                 onSubmitYggdrasil = { label, peers, privateKey, listen, ifMTU, groupPassword, underlayTunnelId ->
@@ -349,6 +382,11 @@ fun TunnelsScreen(
                 },
                 onSubmitAnyConnect = { label, form ->
                     viewModel.updateAnyConnectConfig(existing.id, label, form)
+                    editTarget = null; pendingEditId = null
+                },
+                onSubmitStunnel = { label, form ->
+                    viewModel.updateStunnelConfig(existing.id, label, form)
+                    viewModel.resetStunnelProbe()
                     editTarget = null; pendingEditId = null
                 },
             )
@@ -526,7 +564,13 @@ private fun TunnelRow(
                         add(onNetText)
                     }
                     if (socksPort != null) {
-                        add("SOCKS5 127.0.0.1:$socksPort · QEMU 10.0.2.2:$socksPort")
+                        val protoTag = if (tunnel.typeEnum == TunnelConfigType.STUNNEL) "SOCKS5 / HTTP" else "SOCKS5"
+                        add("$protoTag 127.0.0.1:$socksPort · QEMU 10.0.2.2:$socksPort")
+                    } else if (connected && tunnel.typeEnum == TunnelConfigType.STUNNEL) {
+                        val rawLocalPort = StunnelConfigBlob.parse(tunnel.configText)?.localPort ?: 0
+                        if (rawLocalPort > 0) {
+                            add("TCP 127.0.0.1:$rawLocalPort")
+                        }
                     }
                     if (forwardCount > 0) {
                         add("$forwardCount forward${if (forwardCount == 1) "" else "s"}")
@@ -751,12 +795,15 @@ private fun AddTunnelDialog(
     existing: TunnelConfig? = null,
     carrierTunnels: List<TunnelConfig> = emptyList(),
     onDismiss: () -> Unit,
+    stunnelProbeState: TunnelViewModel.StunnelProbeUiState = TunnelViewModel.StunnelProbeUiState.Idle,
+    onProbeStunnel: (form: StunnelForm, verifyTrust: Boolean, onPinFetched: ((String) -> Unit)?) -> Unit = { _, _, _ -> },
     onSubmitWireguard: (label: String, configText: String, underlayNetwork: String) -> Unit,
     onSubmitTailscale: (label: String, authKey: String, controlUrl: String) -> Unit,
-    onSubmitNetbird: (label: String, setupKey: String, managementUrl: String, rosenpass: Boolean) -> Unit,
+    onSubmitNetbird: (label: String, setupKey: String, managementUrl: String, rosenpass: Boolean, underlayTunnelId: String) -> Unit,
     onSubmitYggdrasil: (label: String, peers: String, privateKey: String, listen: String, ifMTU: Int, groupPassword: String, underlayTunnelId: String) -> Unit,
     onSubmitOpenVpn: (label: String, ovpnConfigText: String, username: String, password: String) -> Unit,
     onSubmitAnyConnect: (label: String, form: AnyConnectForm) -> Unit,
+    onSubmitStunnel: (label: String, form: StunnelForm) -> Unit = { _, _ -> },
 ) {
     var type by remember { mutableStateOf(initialType) }
     var typeExpanded by remember { mutableStateOf(false) }
@@ -811,6 +858,13 @@ private fun AddTunnelDialog(
                 ?: false,
         )
     }
+    var netbirdUnderlayTunnelId by remember(existing?.id) {
+        mutableStateOf(
+            existing?.takeIf { it.typeEnum == TunnelConfigType.NETBIRD }
+                ?.let { NetbirdConfigBlob.parse(it.configText)?.underlayTunnelId }
+                .orEmpty(),
+        )
+    }
     val existingYggdrasil = remember(existing?.id, existing?.configText) {
         existing?.takeIf { it.typeEnum == TunnelConfigType.YGGDRASIL }
             ?.let { YggdrasilConfigBlob.parse(it.configText) }
@@ -854,7 +908,27 @@ private fun AddTunnelDialog(
             ),
         )
     }
+    var stunnel by remember(existing?.id) {
+        mutableStateOf(
+            StunnelForm.from(
+                existing?.takeIf { it.typeEnum == TunnelConfigType.STUNNEL }
+                    ?.let { StunnelConfigBlob.parse(it.configText) },
+            ),
+        )
+    }
     val context = LocalContext.current
+
+    val stunnelCaFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = context.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
+            } ?: return@rememberLauncherForActivityResult
+            stunnel = stunnel.copy(caPem = text)
+        }
+    }
 
     // Use OpenDocument (SAF) rather than GetContent so the user can pick
     // the file from any provider — Drive, NextCloud, Files app, etc.
@@ -1046,64 +1120,76 @@ private fun AddTunnelDialog(
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 }
                 TunnelConfigType.NETBIRD -> {
-                    Text(
-                        stringResource(R.string.tunnel_netbird_help),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    sh.haven.core.ui.PasswordField(
-                        value = setupKey,
-                        onValueChange = { setupKey = it },
-                        label = stringResource(R.string.tunnel_netbird_setup_key_label),
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                    )
-                    OutlinedTextField(
-                        value = managementUrl,
-                        onValueChange = { managementUrl = it },
-                        label = { Text(stringResource(R.string.tunnel_netbird_management_url_label)) },
-                        placeholder = {
-                            Text(
-                                "https://netbird.example.com",
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        },
-                        supportingText = {
-                            Text(
-                                stringResource(R.string.tunnel_netbird_management_url_help),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.tunnel_netbird_rosenpass_label),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                stringResource(R.string.tunnel_netbird_rosenpass_help),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Text(
+                            stringResource(R.string.tunnel_netbird_help),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        sh.haven.core.ui.PasswordField(
+                            value = setupKey,
+                            onValueChange = { setupKey = it },
+                            label = stringResource(R.string.tunnel_netbird_setup_key_label),
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                        OutlinedTextField(
+                            value = managementUrl,
+                            onValueChange = { managementUrl = it },
+                            label = { Text(stringResource(R.string.tunnel_netbird_management_url_label)) },
+                            placeholder = {
+                                Text(
+                                    "https://netbird.example.com",
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            },
+                            supportingText = {
+                                Text(
+                                    stringResource(R.string.tunnel_netbird_management_url_help),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                        UnderlayCarrierDropdown(
+                            selectedTunnelId = netbirdUnderlayTunnelId,
+                            carrierTunnels = carrierTunnels,
+                            onSelect = { netbirdUnderlayTunnelId = it },
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.tunnel_netbird_rosenpass_label),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    stringResource(R.string.tunnel_netbird_rosenpass_help),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = rosenpass,
+                                onCheckedChange = { rosenpass = it },
                             )
                         }
-                        Switch(
-                            checked = rosenpass,
-                            onCheckedChange = { rosenpass = it },
-                        )
                     }
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 }
                 TunnelConfigType.YGGDRASIL -> {
                     Column(
@@ -1260,6 +1346,30 @@ private fun AddTunnelDialog(
                             .weight(1f),
                     )
                 }
+                TunnelConfigType.STUNNEL -> {
+                    StunnelFields(
+                        form = stunnel,
+                        carrierTunnels = carrierTunnels,
+                        probeState = stunnelProbeState,
+                        onLoadCaFile = { stunnelCaFileLauncher.launch(arrayOf("*/*")) },
+                        onProbe = { verifyTrust ->
+                            onProbeStunnel(stunnel, verifyTrust) { fetchedPin ->
+                                stunnel = stunnel.copy(
+                                    trustMode = if (stunnel.trustMode == StunnelTrustMode.SYSTEM_CA) {
+                                        StunnelTrustMode.PINNED_CERT
+                                    } else {
+                                        stunnel.trustMode
+                                    },
+                                    pinnedSha256 = fetchedPin,
+                                )
+                            }
+                        },
+                        onChange = { stunnel = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
                 TunnelConfigType.CLOUDFLARE_ACCESS -> {
                     // Retired from this dialog (GH #154). Filtered out of
                     // the type dropdown above, so this branch is unreachable in
@@ -1283,6 +1393,10 @@ private fun AddTunnelDialog(
                     TunnelConfigType.OPENVPN -> ovpnConfigText.isNotBlank()
                     TunnelConfigType.ANYCONNECT ->
                         anyConnect.server.isNotBlank() && anyConnect.username.isNotBlank()
+                    TunnelConfigType.STUNNEL ->
+                        stunnel.server.isNotBlank() &&
+                            (stunnel.trustMode != StunnelTrustMode.CUSTOM_CA || stunnel.caPem.isNotBlank()) &&
+                            (stunnel.trustMode != StunnelTrustMode.PINNED_CERT || stunnel.pinnedSha256.isNotBlank())
                     TunnelConfigType.CLOUDFLARE_ACCESS -> false
                 }
                 Button(
@@ -1293,13 +1407,15 @@ private fun AddTunnelDialog(
                             TunnelConfigType.TAILSCALE ->
                                 onSubmitTailscale(label, authKey, controlUrl)
                             TunnelConfigType.NETBIRD ->
-                                onSubmitNetbird(label, setupKey, managementUrl, rosenpass)
+                                onSubmitNetbird(label, setupKey, managementUrl, rosenpass, netbirdUnderlayTunnelId)
                             TunnelConfigType.YGGDRASIL ->
                                 onSubmitYggdrasil(label, yggPeers, yggPrivateKey, yggListen, yggIfMTU.toIntOrNull() ?: 0, yggGroupPassword, yggUnderlayTunnelId)
                             TunnelConfigType.OPENVPN ->
                                 onSubmitOpenVpn(label, ovpnConfigText, ovpnUsername, ovpnPassword)
                             TunnelConfigType.ANYCONNECT ->
                                 onSubmitAnyConnect(label, anyConnect)
+                            TunnelConfigType.STUNNEL ->
+                                onSubmitStunnel(label, stunnel)
                             TunnelConfigType.CLOUDFLARE_ACCESS -> Unit
                         }
                     },
@@ -1319,6 +1435,7 @@ private fun tunnelTypeLabel(t: TunnelConfigType): String =
         TunnelConfigType.YGGDRASIL -> "Yggdrasil"
         TunnelConfigType.OPENVPN -> "OpenVPN"
         TunnelConfigType.ANYCONNECT -> "AnyConnect"
+        TunnelConfigType.STUNNEL -> "stunnel (TLS)"
         TunnelConfigType.CLOUDFLARE_ACCESS -> "Cloudflare Tunnel"
     }
 
@@ -1565,4 +1682,327 @@ private fun AnyConnectFields(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StunnelFields(
+    form: StunnelForm,
+    carrierTunnels: List<TunnelConfig> = emptyList(),
+    probeState: TunnelViewModel.StunnelProbeUiState = TunnelViewModel.StunnelProbeUiState.Idle,
+    onLoadCaFile: () -> Unit,
+    onProbe: (verifyTrust: Boolean) -> Unit,
+    onChange: (StunnelForm) -> Unit,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    showLocalPortField: Boolean = true,
+) {
+    val mono = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+    var upstreamExpanded by remember { mutableStateOf(false) }
+    var trustExpanded by remember { mutableStateOf(false) }
+
+    val socksLabel = stringResource(R.string.tunnel_stunnel_upstream_socks5)
+    val httpLabel = stringResource(R.string.tunnel_stunnel_upstream_http)
+    val rawLabel = stringResource(R.string.tunnel_stunnel_upstream_raw)
+    val currentUpstreamLabel = when (form.upstreamMode) {
+        StunnelUpstreamMode.SOCKS5 -> socksLabel
+        StunnelUpstreamMode.HTTP_PROXY -> httpLabel
+        StunnelUpstreamMode.RAW_TCP -> rawLabel
+    }
+
+    val trustSystemLabel = stringResource(R.string.tunnel_stunnel_trust_system)
+    val trustCustomCaLabel = stringResource(R.string.tunnel_stunnel_trust_custom_ca)
+    val trustPinnedLabel = stringResource(R.string.tunnel_stunnel_trust_pinned)
+    val currentTrustLabel = when (form.trustMode) {
+        StunnelTrustMode.SYSTEM_CA -> trustSystemLabel
+        StunnelTrustMode.CUSTOM_CA -> trustCustomCaLabel
+        StunnelTrustMode.PINNED_CERT -> trustPinnedLabel
+    }
+
+    Column(
+        modifier = if (scrollable) modifier.verticalScroll(rememberScrollState()) else modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.tunnel_stunnel_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = form.server,
+            onValueChange = { onChange(form.copy(server = it)) },
+            label = { Text(stringResource(R.string.tunnel_stunnel_server_label)) },
+            placeholder = { Text("proxy.example.com:443", fontFamily = FontFamily.Monospace) },
+            supportingText = { Text(stringResource(R.string.tunnel_stunnel_server_help)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = mono,
+        )
+        OutlinedTextField(
+            value = form.sni,
+            onValueChange = { onChange(form.copy(sni = it)) },
+            label = { Text(stringResource(R.string.tunnel_stunnel_sni_label)) },
+            placeholder = { Text("cdn.example.com", fontFamily = FontFamily.Monospace) },
+            supportingText = { Text(stringResource(R.string.tunnel_stunnel_sni_help)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = mono,
+        )
+        OutlinedTextField(
+            value = form.verifyHost,
+            onValueChange = { onChange(form.copy(verifyHost = it)) },
+            label = { Text(stringResource(R.string.tunnel_stunnel_check_host_label)) },
+            placeholder = { Text("server.example.com", fontFamily = FontFamily.Monospace) },
+            supportingText = { Text(stringResource(R.string.tunnel_stunnel_check_host_help)) },
+            singleLine = true,
+            enabled = form.trustMode == StunnelTrustMode.SYSTEM_CA ||
+                (form.trustMode == StunnelTrustMode.CUSTOM_CA && form.verifyHostname),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = mono,
+        )
+        ExposedDropdownMenuBox(
+            expanded = upstreamExpanded,
+            onExpandedChange = { upstreamExpanded = it },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = currentUpstreamLabel,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.tunnel_stunnel_upstream_label)) },
+                supportingText = { Text(stringResource(R.string.tunnel_stunnel_upstream_help)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(upstreamExpanded) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(
+                expanded = upstreamExpanded,
+                onDismissRequest = { upstreamExpanded = false },
+            ) {
+                listOf(
+                    StunnelUpstreamMode.SOCKS5 to socksLabel,
+                    StunnelUpstreamMode.HTTP_PROXY to httpLabel,
+                    StunnelUpstreamMode.RAW_TCP to rawLabel,
+                ).forEach { (mode, modeLabel) ->
+                    DropdownMenuItem(
+                        text = { Text(modeLabel) },
+                        onClick = {
+                            onChange(form.copy(upstreamMode = mode))
+                            upstreamExpanded = false
+                        },
+                    )
+                }
+            }
+        }
+        if (showLocalPortField) {
+            OutlinedTextField(
+                value = form.localPort,
+                onValueChange = { onChange(form.copy(localPort = it.filter(Char::isDigit))) },
+                label = { Text(stringResource(R.string.tunnel_stunnel_local_port_label)) },
+                placeholder = { Text("1080", fontFamily = FontFamily.Monospace) },
+                supportingText = { Text(stringResource(R.string.tunnel_stunnel_local_port_help)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = mono,
+            )
+        }
+        ExposedDropdownMenuBox(
+            expanded = trustExpanded,
+            onExpandedChange = { trustExpanded = it },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = currentTrustLabel,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.tunnel_stunnel_trust_label)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(trustExpanded) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(
+                expanded = trustExpanded,
+                onDismissRequest = { trustExpanded = false },
+            ) {
+                listOf(
+                    StunnelTrustMode.SYSTEM_CA to trustSystemLabel,
+                    StunnelTrustMode.CUSTOM_CA to trustCustomCaLabel,
+                    StunnelTrustMode.PINNED_CERT to trustPinnedLabel,
+                ).forEach { (mode, modeLabel) ->
+                    DropdownMenuItem(
+                        text = { Text(modeLabel) },
+                        onClick = {
+                            onChange(form.copy(trustMode = mode))
+                            trustExpanded = false
+                        },
+                    )
+                }
+            }
+        }
+        if (form.trustMode == StunnelTrustMode.CUSTOM_CA) {
+            OutlinedButton(
+                onClick = onLoadCaFile,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.FileOpen, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.tunnel_stunnel_load_ca_file))
+            }
+            sh.haven.core.ui.PrivateKeyboard {
+                OutlinedTextField(
+                    value = form.caPem,
+                    onValueChange = { onChange(form.copy(caPem = it)) },
+                    label = { Text(stringResource(R.string.tunnel_stunnel_ca_pem_label)) },
+                    placeholder = {
+                        Text(
+                            "-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        )
+                    },
+                    singleLine = false,
+                    minLines = 5,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    ),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.tunnel_stunnel_verify_host_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        stringResource(R.string.tunnel_stunnel_verify_host_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = form.verifyHostname,
+                    onCheckedChange = { onChange(form.copy(verifyHostname = it)) },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = form.pinnedSha256,
+            onValueChange = { onChange(form.copy(pinnedSha256 = it)) },
+            label = {
+                Text(
+                    stringResource(
+                        if (form.trustMode == StunnelTrustMode.PINNED_CERT) {
+                            R.string.tunnel_stunnel_pin_label
+                        } else {
+                            R.string.tunnel_stunnel_pin_optional_label
+                        },
+                    ),
+                )
+            },
+            placeholder = { Text("sha256:…", fontFamily = FontFamily.Monospace) },
+            supportingText = { Text(stringResource(R.string.tunnel_stunnel_pin_help)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = mono,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val probeRunning = probeState is TunnelViewModel.StunnelProbeUiState.Running
+            OutlinedButton(
+                onClick = { onProbe(false) },
+                enabled = form.server.isNotBlank() && !probeRunning,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.tunnel_stunnel_fetch_pin))
+            }
+            OutlinedButton(
+                onClick = { onProbe(true) },
+                enabled = form.server.isNotBlank() && !probeRunning,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    stringResource(
+                        if (probeRunning) R.string.tunnel_stunnel_testing else R.string.tunnel_stunnel_test,
+                    ),
+                )
+            }
+        }
+        when (probeState) {
+            is TunnelViewModel.StunnelProbeUiState.Success -> {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = probeState.message,
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            is TunnelViewModel.StunnelProbeUiState.Failure -> {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = probeState.message,
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+            else -> Unit
+        }
+        if (form.upstreamMode != StunnelUpstreamMode.RAW_TCP) {
+            OutlinedTextField(
+                value = form.proxyUsername,
+                onValueChange = { onChange(form.copy(proxyUsername = it)) },
+                label = { Text(stringResource(R.string.tunnel_stunnel_proxy_user_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            sh.haven.core.ui.PasswordField(
+                value = form.proxyPassword,
+                onValueChange = { onChange(form.copy(proxyPassword = it)) },
+                label = stringResource(R.string.tunnel_stunnel_proxy_pass_label),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        UnderlayCarrierDropdown(
+            selectedTunnelId = form.underlayTunnelId,
+            carrierTunnels = carrierTunnels,
+            onSelect = { onChange(form.copy(underlayTunnelId = it)) },
+        )
+        UnderlayNetworkDropdown(
+            selectedNetwork = form.underlayNetwork,
+            onSelect = { onChange(form.copy(underlayNetwork = it)) },
+            enabled = form.underlayTunnelId.isBlank(),
+        )
+    }
+}
+
 

@@ -55,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -168,12 +169,15 @@ fun HavenNavHost(
     // preference (AUTO / SHOW / HIDE). AUTO defers to the built-in usage rule
     // computed below; SHOW/HIDE override it. The connections list backs the
     // "has terminal profiles" usage predicate.
+    // These three start as null, not empty, so the tab restore below can wait
+    // until they have loaded.
     val connections by connectionRepository.observeAll()
-        .collectAsState(initial = emptyList())
+        .collectAsState(initial = null)
     val sshKeys by sshKeyRepository.observeAll()
         .collectAsState(initial = emptyList())
-    val tabVisibility by preferencesRepository.tabVisibility
-        .collectAsState(initial = emptyMap())
+    val tabVisibilityPref by preferencesRepository.tabVisibility
+        .collectAsState(initial = null)
+    val tabVisibility = tabVisibilityPref.orEmpty()
 
     // App-wide background opacity (reuses the terminal background-opacity
     // setting). Below 1.0 the device wallpaper shows through every screen's
@@ -182,7 +186,7 @@ fun HavenNavHost(
     val appBackgroundOpacity by preferencesRepository.terminalBackgroundOpacity
         .collectAsState(initial = 1f)
 
-    val hasTerminalProfiles = connections.any { it.isTerminal }
+    val hasTerminalProfiles = connections.orEmpty().any { it.isTerminal }
     // The Mail tab tracks live sessions, not saved profiles: it appears only
     // while an email connection is actually open (a CONNECTED session) and
     // disappears on disconnect — mail is a transient view with no offline
@@ -199,8 +203,11 @@ fun HavenNavHost(
         it.status == sh.haven.core.openai.OpenAiSessionManager.SessionState.Status.CONNECTED
     }
 
-    val screenOrderPref by preferencesRepository.screenOrder
-        .collectAsState(initial = emptyList())
+    val screenOrderLoaded by preferencesRepository.screenOrder
+        .collectAsState(initial = null)
+    val screenOrderPref = screenOrderLoaded.orEmpty()
+    val tabListLoaded =
+        connections != null && tabVisibilityPref != null && screenOrderLoaded != null
     val screens = remember(
         screenOrderPref,
         hasTerminalProfiles,
@@ -282,7 +289,12 @@ fun HavenNavHost(
     // isn't present yet (e.g. a tab still gated off, or a deep-link to
     // Desktop before its first session) — adding it mutates `screens`, which
     // re-fires this effect and lands the user there.
-    LaunchedEffect(selectedScreen, screens) {
+    //
+    // Wait until the tab list has loaded: before that, a retained tab such as
+    // Terminal can be missing, and the settledPage sync below would reset the
+    // selection to page 0 (Connections), e.g. after a biometric unlock.
+    LaunchedEffect(selectedScreen, screens, tabListLoaded) {
+        if (!tabListLoaded) return@LaunchedEffect
         val idx = screens.indexOf(selectedScreen)
         if (idx >= 0 && idx != pagerState.currentPage) {
             pagerState.scrollToPage(idx)
@@ -336,6 +348,8 @@ fun HavenNavHost(
                 nav.host, nav.port, nav.username, nav.password, nav.domain,
                 nav.sshForward, nav.sshSessionId, nav.profileId,
                 useNla = nav.useNla,
+                useKerberos = nav.useKerberos,
+                kdcUrl = nav.kdcUrl,
                 colorDepth = nav.colorDepth,
                 keyboardLayout = nav.keyboardLayout,
                 enableClipboard = nav.enableClipboard,
@@ -357,6 +371,7 @@ fun HavenNavHost(
                 sshSessionId = nav.sshSessionId,
                 profileId = nav.profileId,
                 keyboardLayout = nav.keyboardLayout,
+                compression = nav.compression,
             )
             connectionsViewModel.onDesktopNavigated()
             requestScreen(Screen.Desktop)
@@ -415,6 +430,7 @@ fun HavenNavHost(
                 is sh.haven.core.data.agent.AgentUiCommand.OpenUsbDrive -> Screen.Desktop
                 is sh.haven.core.data.agent.AgentUiCommand.RegenerateStepCaCert -> Screen.Keys
                 is sh.haven.core.data.agent.AgentUiCommand.OpenInEditor -> Screen.Sftp
+                is sh.haven.core.data.agent.AgentUiCommand.OpenArchiveExtraction -> Screen.Sftp
                 is sh.haven.core.data.agent.AgentUiCommand.EncryptFile -> Screen.Sftp
                 is sh.haven.core.data.agent.AgentUiCommand.DecryptFile -> Screen.Sftp
                 is sh.haven.core.data.agent.AgentUiCommand.ConnectProfile ->
@@ -503,6 +519,8 @@ fun HavenNavHost(
         .collectAsState(initial = true)
     val terminalRightClick by preferencesRepository.terminalRightClick
         .collectAsState(initial = false)
+    val terminalMouseDrag by preferencesRepository.terminalMouseDrag
+        .collectAsState(initial = false)
     val tapToPositionCursorOnPrompt by preferencesRepository.terminalTapToPositionCursor
         .collectAsState(initial = false)
     val allowStandardKeyboard by preferencesRepository.allowStandardKeyboard
@@ -538,8 +556,8 @@ fun HavenNavHost(
     } else null
     val interceptCtrlShiftV by preferencesRepository.interceptCtrlShiftV
         .collectAsState(initial = true)
-    val reflowTerminalOnKeyboard by preferencesRepository.reflowTerminalOnKeyboard
-        .collectAsState(initial = false)
+    val terminalKeyboardReflowMode by preferencesRepository.terminalKeyboardReflowMode
+        .collectAsState(initial = UserPreferencesRepository.TerminalKeyboardReflowMode.AUTO)
     val showTerminalTabBar by preferencesRepository.showTerminalTabBar
         .collectAsState(initial = true)
     val desktopInputMode by preferencesRepository.desktopInputMode
@@ -599,6 +617,12 @@ fun HavenNavHost(
     var pendingLocalShellProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     // Desktop id to join (DISPLAY/WAYLAND_DISPLAY) when the pending shell opens (#285).
     var pendingLocalShellDeId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Explicit distro id, tab label, and request nonce (#863) so opening
+    // distinct distros through the shared unpinned "Local Shell" profile binds
+    // each tab to its selected rootfs and re-triggers even within the 6s clear window.
+    var pendingLocalShellDistroId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingLocalShellLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingLocalShellNonce by rememberSaveable { mutableStateOf(0L) }
 
     // SMB auto-connect params
     var pendingSmbProfileId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -619,6 +643,9 @@ fun HavenNavHost(
         desktopViewModel.openLocalShellRequests.collect { req ->
             pendingLocalShellProfileId = req.profileId
             pendingLocalShellDeId = req.desktopDeId
+            pendingLocalShellDistroId = req.prootDistroId
+            pendingLocalShellLabel = req.label
+            pendingLocalShellNonce = req.requestNonce
             requestScreen(Screen.Terminal)
         }
     }
@@ -710,7 +737,10 @@ fun HavenNavHost(
             // Keys/Settings), which have no override and rely on it.
             userScrollEnabled = !desktopFullscreen && !terminalFullscreen && !desktopConnected && !terminalSelectionActive && !sftpEditorOpen && !sftpImageToolOpen && !sftpMarkdownPreviewOpen &&
                 selectedScreen != Screen.Terminal && selectedScreen != Screen.Sftp,
-            modifier = modifier.nestedScroll(consumeHorizontalNestedScroll),
+            // Hidden until the retained tab is restored, so page 0 does not flash.
+            modifier = modifier
+                .alpha(if (restoreDone) 1f else 0f)
+                .nestedScroll(consumeHorizontalNestedScroll),
         ) { page ->
             // While the Terminal pane is showing, the root Scaffold paints the
             // TERMINAL scheme's background (#523), so during a swipe away from
@@ -787,6 +817,9 @@ fun HavenNavHost(
                         newSessionProfileId = pendingNewSessionProfileId,
                         openLocalShellProfileId = pendingLocalShellProfileId,
                         openLocalShellDeId = pendingLocalShellDeId,
+                        openLocalShellDistroId = pendingLocalShellDistroId,
+                        openLocalShellLabel = pendingLocalShellLabel,
+                        openLocalShellNonce = pendingLocalShellNonce,
                         isActive = pagerState.settledPage == pageOf(Screen.Terminal),
                         fontSize = terminalFontSize,
                         horizontalPaddingDp = terminalHorizontalPadding,
@@ -810,6 +843,7 @@ fun HavenNavHost(
                         defaultComposeMode = defaultComposeMode,
                         mouseInputEnabled = mouseInputEnabled,
                         terminalRightClick = terminalRightClick,
+                        terminalMouseDrag = terminalMouseDrag,
                         tapToPositionCursorOnPrompt = tapToPositionCursorOnPrompt,
                         allowStandardKeyboard = allowStandardKeyboard,
                         onToggleStandardKeyboard = {
@@ -825,7 +859,7 @@ fun HavenNavHost(
                             }
                         },
                         interceptCtrlShiftV = interceptCtrlShiftV,
-                        reflowTerminalOnKeyboard = reflowTerminalOnKeyboard,
+                        keyboardReflowMode = terminalKeyboardReflowMode,
                         showTabBar = showTerminalTabBar,
                         onFullscreenChanged = { terminalFullscreen = it },
                         onNavigateToConnections = {
@@ -893,11 +927,13 @@ fun HavenNavHost(
                             pendingNewSessionProfileId = null
                         }
                     }
-                    LaunchedEffect(pendingLocalShellProfileId) {
+                    LaunchedEffect(pendingLocalShellProfileId, pendingLocalShellNonce) {
                         if (pendingLocalShellProfileId != null) {
                             kotlinx.coroutines.delay(6000)
                             pendingLocalShellProfileId = null
                             pendingLocalShellDeId = null
+                            pendingLocalShellDistroId = null
+                            pendingLocalShellLabel = null
                         }
                     }
                 }
@@ -1058,10 +1094,24 @@ fun HavenNavHost(
                 }
                 Screen.Keys -> KeysScreen()
                 Screen.Settings -> {
+                    var showSettingsTunnels by remember { mutableStateOf(false) }
                     SettingsScreen(
                         openToolbarConfig = openToolbarConfig,
                         onToolbarConfigConsumed = { openToolbarConfig = false },
+                        onManageTunnels = { showSettingsTunnels = true },
                     )
+                    if (showSettingsTunnels) {
+                        androidx.compose.ui.window.Dialog(
+                            onDismissRequest = { showSettingsTunnels = false },
+                            properties = androidx.compose.ui.window.DialogProperties(
+                                usePlatformDefaultWidth = false,
+                            ),
+                        ) {
+                            sh.haven.feature.tunnel.TunnelsScreen(
+                                onBack = { showSettingsTunnels = false },
+                            )
+                        }
+                    }
                 }
             }
             }

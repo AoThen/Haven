@@ -73,6 +73,8 @@
     <string name="settings_mouse_input_subtitle">Передавать нажатия как клики и удержание как правый клик, когда приложения типа htop, mc или vim включают отслеживание мыши</string>
     <string name="settings_right_click_title">Удержание — правый клик</string>
     <string name="settings_right_click_subtitle">Отправлять правый клик в терминал вместо выделения текста. Полезно для контекстного меню tmux</string>
+    <string name="settings_mouse_drag_title">Перетаскивание мышью одним пальцем</string>
+    <string name="settings_mouse_drag_subtitle">Передавать перетаскивание одним пальцем в TUI-приложения вместо прокрутки; локальная прокрутка остаётся на двух пальцах</string>
     <string name="settings_standard_keyboard_title">Голосовой ввод и автодополнение</string>
     <string name="settings_standard_keyboard_subtitle">Отключает флаги защищённой клавиатуры (режим пароля, без подсказок). Включает голосовой ввод, свайп-набор и предсказание слов — но клавиатура может запоминать введённые пароли</string>
 
@@ -361,6 +363,8 @@
     <string name="settings_mcp_lan_subtitle_on">Включено — также доступно по адресу &lt;device-lan-ip&gt;:8730 в локальной сети</string>
     <string name="settings_mcp_lan_subtitle_off">Отключено — включите для прямого доступа с устройства в той же Wi-Fi/LAN-сети</string>
     <string name="settings_mcp_copy_url_title">Скопировать URL конечной точки агента</string>
+    <string name="settings_mcp_endpoint_scope_ssh">%1$s (проброшен на %2$s)</string>
+    <string name="settings_mcp_endpoint_scope_local">%1$s (локально на устройстве)</string>
     <string name="settings_mcp_url_copied_toast">Конечная точка скопирована</string>
     <string name="settings_mcp_copy_config_title">Скопировать конфигурацию MCP-клиента</string>
     <string name="settings_mcp_copy_config_subtitle">Стандартный JSON-фрагмент для вставки в любой MCP-клиент</string>
@@ -605,7 +609,7 @@
     <string name="settings_desktop_gesture_left_click">Левый клик</string>
     <string name="settings_desktop_gesture_disabled">Отключено</string>
     <string name="settings_mcp_https_title">Локальный HTTPS-слушатель</string>
-    <string name="settings_mcp_https_subtitle_on">Включено — также доступен по адресу %1$s на loopback</string>
+    <string name="settings_mcp_https_subtitle_on">Включено — доступен локально по адресу %1$s (и пробрасывается через MCP over SSH при подключении)</string>
     <string name="settings_mcp_https_subtitle_off">Выключено — включите для локальных MCP-клиентов на устройстве, требующих https://127.0.0.1</string>
     <string name="settings_mcp_https_copy_url_title">Скопировать HTTPS URL конечной точки агента</string>
     <string name="settings_mcp_https_export_ca_title">Экспортировать локальный корневой сертификат CA для HTTPS (.crt)</string>
@@ -663,4 +667,14 @@
     <string name="settings_desktop_scroll_speed_hint">Чем больше значение, тем дальше прокрутка за один жест. Действует, когда режим двух пальцев на панели рабочего стола — прокрутка.</string>
     <string name="settings_desktop_scroll_inertia_title">Инерционная прокрутка рабочего стола</string>
     <string name="settings_desktop_scroll_inertia_subtitle">Быстрый жест двумя пальцами продолжает прокрутку удалённой страницы и плавно останавливает её, как тачпад ноутбука</string>
+    <string name="settings_agent_sign_title">Спрашивать перед использованием перенаправленного ключа</string>
+    <string name="settings_agent_sign_explain">Каждый раз, когда сервер просит перенаправленный ключ (перенаправление агента) подписать, Haven сначала спрашивает вас и показывает, какое подключение запросило. В фоне спрашивает уведомление. Без ответа в течение времени ожидания запрос отклоняется.</string>
+    <string name="settings_agent_sign_timeout_title">Время ожидания до отказа</string>
+    <string name="settings_agent_sign_timeout_value">%1$d секунд</string>
+    <string name="settings_agent_sign_off">Выкл. (подписывать без вопроса)</string>
+    <string name="settings_agent_sign_tap">Нажать «Разрешить» или «Отклонить»</string>
+    <string name="settings_agent_sign_biometric">Отпечаток пальца или блокировка экрана</string>
+    <string name="settings_section_tunnels">Туннели</string>
+    <string name="settings_manage_tunnels_title">Управление туннелями</string>
+    <string name="settings_manage_tunnels_subtitle">Настройка туннелей WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil и stunnel (TLS), а также локальных прокси</string>
 </resources>

@@ -2,7 +2,9 @@ package sh.haven.app.desktop
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,7 +35,10 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Upload
@@ -48,6 +53,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
@@ -121,17 +128,28 @@ import sh.haven.app.R as AppR
  */
 @Composable
 fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
-    val installedDesktops = viewModel.installedDesktops
+    val catalogRev by viewModel.catalogRev.collectAsState()
     val desktopStates by viewModel.desktopStates.collectAsState()
     val desktopSetupState by viewModel.desktopSetupState.collectAsState()
     val activeDistroId by viewModel.activeDistroId.collectAsState()
     val rootfsSetupState by viewModel.rootfsSetupState.collectAsState()
-    val installedDistros = viewModel.installedDistros
-    val availableDistros = viewModel.availableDistros
-    val availableForeignDistros = viewModel.availableForeignDistros
+    val installedDesktops = remember(catalogRev, activeDistroId, rootfsSetupState, desktopSetupState) {
+        viewModel.installedDesktops
+    }
+    val installedDistros = remember(catalogRev, activeDistroId, rootfsSetupState) {
+        viewModel.installedDistros
+    }
+    val availableDistros = remember(catalogRev, activeDistroId, rootfsSetupState) {
+        viewModel.availableDistros
+    }
+    val availableForeignDistros = remember(catalogRev, activeDistroId, rootfsSetupState) {
+        viewModel.availableForeignDistros
+    }
     val usbDrivePicker by viewModel.usbDrivePicker.collectAsState()
     val usbRouteChoice by viewModel.usbRouteChoice.collectAsState()
-    val isRootfsReady = rootfsSetupState is ProotManager.SetupState.Ready
+    val isRootfsReady = remember(catalogRev, activeDistroId, rootfsSetupState) {
+        rootfsSetupState is ProotManager.SetupState.Ready || viewModel.isRootfsReady
+    }
     val mirrorRegion by viewModel.mirrorRegion.collectAsState()
     val dnsMode by viewModel.dnsMode.collectAsState()
     val dnsServers by viewModel.dnsServers.collectAsState()
@@ -158,6 +176,7 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
     val installingServicePresetIds by viewModel.installingServicePresetIds.collectAsState()
     val importedRecipes by viewModel.importedRecipeManifest.collectAsState()
     val recipeImportDraft by viewModel.recipeImportDraft.collectAsState()
+    val recipeCatalogState by viewModel.recipeCatalogState.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val scanningApps by viewModel.scanningApps.collectAsState()
     val defaultResolution by viewModel.appWindowDefaultResolution.collectAsState()
@@ -165,6 +184,8 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
     val systemVmState by viewModel.systemVmState.collectAsState()
     val systemVmImages by viewModel.systemVmImages.collectAsState()
     val systemVmBusy by viewModel.systemVmBusy.collectAsState()
+    val pinnedItemKeys by viewModel.pinnedItemKeys.collectAsState()
+    val lockedItemKeys by viewModel.lockedItemKeys.collectAsState()
     val umlDesktopState by viewModel.umlDesktopState.collectAsState()
     // The import draft is held by the ViewModel, not this composable: a rotation
     // recreates the activity, and neither `remember` nor `rememberSaveable`
@@ -178,6 +199,8 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
     val importVmGpuMode by viewModel.systemVmImportGpuMode.collectAsState()
     val importVmUefi by viewModel.systemVmImportUefi.collectAsState()
     val importVmTpm2 by viewModel.systemVmImportTpm2.collectAsState()
+    val importVmPortForwards by viewModel.systemVmImportPortForwards.collectAsState()
+    val systemVmPortsDraft by viewModel.systemVmPortsDraft.collectAsState()
 
     val backendPref by viewModel.primaryDesktopBackendPref.collectAsState()
     val quick = (backendPref.ifEmpty { if (viewModel.umlAvailable) "quick" else "full" }) == "quick"
@@ -191,6 +214,7 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
             viewModel = viewModel,
             umlState = umlDesktopState,
             prootStates = desktopStates,
+            installedDesktops = installedDesktops,
         )
 
         // Show only the selected backend's detailed controls so the Manage view
@@ -249,7 +273,9 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
                 onOpenShellForDistro = { viewModel.openShellForDistro(it) },
                 onAddDistro = { viewModel.addDistro(it) },
                 onAddForeignDistro = { distro, arch -> viewModel.addForeignDistro(distro, arch) },
-                onDeleteDistro = { viewModel.deleteDistro(it.id) },
+                onDeleteDistro = { distro, authTitle, authSubtitle ->
+                    viewModel.deleteDistro(distro.id, authTitle, authSubtitle)
+                },
                 onInstall = { de -> viewModel.openDesktopSetup(de, viewModel.suggestVncPortFor(de)) },
                 onStart = { viewModel.startDesktop(it) },
                 onStop = { viewModel.stopDesktop(it) },
@@ -300,6 +326,7 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
             onPinToHome = { viewModel.pinAppWindow(it) },
             onInstallPack = { viewModel.installAppPack(it) },
             onRemoveImportedPack = { viewModel.removeImportedRecipe(it) },
+            onBrowseCatalog = { viewModel.openRecipeCatalog() },
             onImportRecipe = { viewModel.openRecipeImportDialog() },
             onAdd = { viewModel.openAppWindowDialog(DesktopViewModel.AppWindowDraft()) },
             onBrowse = { viewModel.setShowInstalledApps(true) },
@@ -323,6 +350,7 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
                 installingPresetIds = installingServicePresetIds,
                 onInstallPreset = { viewModel.installServicePreset(it) },
                 onRemoveImportedPreset = { viewModel.removeImportedRecipe(it) },
+                onBrowseCatalog = { viewModel.openRecipeCatalog() },
                 onImportRecipe = { viewModel.openRecipeImportDialog() },
                 onStart = { viewModel.startGuestService(it) },
                 onStop = { viewModel.stopGuestService(it) },
@@ -337,11 +365,26 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
             state = systemVmState,
             images = systemVmImages,
             busy = systemVmBusy,
+            pinnedItemKeys = pinnedItemKeys,
+            lockedItemKeys = lockedItemKeys,
+            onTogglePin = { img ->
+                viewModel.toggleItemPinned(sh.haven.core.data.preferences.ProtectedItemKey.systemVm(img.id))
+            },
+            onToggleLock = { img, title, subtitle ->
+                viewModel.toggleItemLocked(
+                    sh.haven.core.data.preferences.ProtectedItemKey.systemVm(img.id),
+                    title,
+                    subtitle,
+                )
+            },
             onImport = { viewModel.openSystemVmImport() },
             onUpgradeQemu11 = { viewModel.upgradeSystemVmQemu11() },
             onStart = { viewModel.startSystemVm(it.id) },
+            onEditPorts = { viewModel.openSystemVmPortsDialog(it) },
             onStop = { viewModel.stopSystemVm() },
-            onDelete = { viewModel.deleteSystemVmImage(it.id) },
+            onDelete = { img, authTitle, authSubtitle ->
+                viewModel.deleteSystemVmImage(img.id, authTitle, authSubtitle)
+            },
         )
     }
 
@@ -358,6 +401,40 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
         )
     }
 
+    recipeCatalogState?.let { catalogState ->
+        val catalogFamily = DistroCatalog.lookup(activeDistroId)?.family
+            ?: installedDistros.firstOrNull { it.id == activeDistroId }?.family
+        val catalogArch = remember(activeDistroId) {
+            val hostArch = sh.haven.core.local.proot.Arch.current()
+            when {
+                activeDistroId.endsWith("-x86_64") -> sh.haven.core.local.proot.Arch.X86_64
+                activeDistroId.endsWith("-aarch64") -> sh.haven.core.local.proot.Arch.AARCH64
+                activeDistroId.endsWith("-armv7") -> sh.haven.core.local.proot.Arch.ARM
+                else -> hostArch
+            }
+        }
+        val alreadyAddedIds = remember(importedRecipes) {
+            (importedRecipes.packs.map { it.id } + importedRecipes.services.map { it.id }).toSet()
+        }
+        RecipeCatalogDialog(
+            state = catalogState,
+            activeDistroId = activeDistroId,
+            activeFamily = catalogFamily,
+            activeArch = catalogArch,
+            alreadyAddedIds = alreadyAddedIds,
+            onUpdateUrl = { viewModel.updateRecipeCatalogUrl(it) },
+            onReload = { viewModel.loadRecipeCatalog() },
+            onResetUrl = { viewModel.resetRecipeCatalogUrl() },
+            onUpdateSearch = { viewModel.setRecipeCatalogSearch(it) },
+            onSetCompatibleOnly = { viewModel.setRecipeCatalogCompatibleOnly(it) },
+            onToggleSelect = { viewModel.toggleRecipeCatalogSelection(it) },
+            onInspect = { viewModel.inspectRecipeCatalogEntry(it) },
+            onClearInspect = { viewModel.clearRecipeCatalogInspection() },
+            onConfirmAdd = { viewModel.addSelectedCatalogRecipes() },
+            onDismiss = { viewModel.dismissRecipeCatalog() },
+        )
+    }
+
     if (showImportVmDialog) {
         SystemVmImportDialog(
             label = importVmLabel,
@@ -366,24 +443,26 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
             gpuMode = importVmGpuMode,
             uefi = importVmUefi,
             tpm2 = importVmTpm2,
+            portForwards = importVmPortForwards,
             onLabelChange = { viewModel.setSystemVmImportLabel(it) },
             onSourceChange = { viewModel.setSystemVmImportSource(it) },
             onArchChange = { viewModel.setSystemVmImportArch(it) },
             onGpuModeChange = { viewModel.setSystemVmImportGpuMode(it) },
             onUefiChange = { viewModel.setSystemVmImportUefi(it) },
             onTpm2Change = { viewModel.setSystemVmImportTpm2(it) },
-            onImport = {
-                viewModel.importSystemVmImage(
-                    label = importVmLabel.trim(),
-                    source = importVmSource.trim(),
-                    arch = importVmArch,
-                    gpuMode = importVmGpuMode,
-                    uefi = importVmUefi,
-                    tpm2 = importVmTpm2,
-                )
-                viewModel.dismissSystemVmImport()
-            },
+            onPortForwardsChange = { viewModel.setSystemVmImportPortForwards(it) },
+            onImport = { viewModel.confirmSystemVmImport() },
             onDismiss = { viewModel.dismissSystemVmImport() },
+        )
+    }
+
+    systemVmPortsDraft?.let { draft ->
+        SystemVmPortsDialog(
+            label = draft.label,
+            spec = draft.spec,
+            onSpecChange = { viewModel.updateSystemVmPortsDraft(it) },
+            onSave = { viewModel.saveSystemVmPortsDraft() },
+            onDismiss = { viewModel.dismissSystemVmPortsDialog() },
         )
     }
 
@@ -504,6 +583,14 @@ fun DesktopManagerScreen(viewModel: DesktopViewModel = hiltViewModel()) {
         )
     }
 
+    // Clear background desktop setup completion even if the user closed the
+    // dialog while `setupDesktop` was still running on ProotManager's scope (#840).
+    androidx.compose.runtime.LaunchedEffect(desktopSetupState, setupDesktopDe) {
+        if (desktopSetupState is ProotManager.DesktopSetupState.Complete && setupDesktopDe == null) {
+            viewModel.resetDesktopSetupState()
+        }
+    }
+
     setupDesktopDe?.let { de ->
         androidx.compose.runtime.LaunchedEffect(desktopSetupState) {
             if (desktopSetupState is ProotManager.DesktopSetupState.Complete) {
@@ -552,6 +639,7 @@ private fun AppWindowsSection(
     onPinToHome: (AppWindowDef) -> Unit,
     onInstallPack: (sh.haven.core.local.proot.GuestAppPack) -> Unit,
     onRemoveImportedPack: (String) -> Unit,
+    onBrowseCatalog: () -> Unit,
     onImportRecipe: () -> Unit,
     onAdd: () -> Unit,
     onBrowse: () -> Unit,
@@ -677,6 +765,7 @@ private fun AppWindowsSection(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onBrowse) { Text(stringResource(AppR.string.app_desktop_browse_installed_apps)) }
                 TextButton(onClick = onAdd) { Text(stringResource(AppR.string.app_desktop_add_app_window)) }
+                TextButton(onClick = onBrowseCatalog) { Text(stringResource(AppR.string.app_recipe_catalog_button)) }
                 TextButton(onClick = onImportRecipe) { Text(stringResource(AppR.string.app_recipe_import_button)) }
             }
             HorizontalDivider()
@@ -699,6 +788,7 @@ private fun GuestServicesSection(
     installingPresetIds: Set<String>,
     onInstallPreset: (sh.haven.core.local.proot.GuestServicePreset) -> Unit,
     onRemoveImportedPreset: (String) -> Unit,
+    onBrowseCatalog: () -> Unit,
     onImportRecipe: () -> Unit,
     onStart: (String) -> Unit,
     onStop: (String) -> Unit,
@@ -822,11 +912,286 @@ private fun GuestServicesSection(
             }
 
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onImportRecipe) {
-                Text(stringResource(AppR.string.app_recipe_import_button))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onBrowseCatalog) {
+                    Text(stringResource(AppR.string.app_recipe_catalog_button))
+                }
+                TextButton(onClick = onImportRecipe) {
+                    Text(stringResource(AppR.string.app_recipe_import_button))
+                }
             }
         }
     }
+}
+
+@Composable
+private fun RecipeCatalogDialog(
+    state: DesktopViewModel.RecipeCatalogState,
+    activeDistroId: String,
+    activeFamily: sh.haven.core.local.proot.PackageFamily?,
+    activeArch: sh.haven.core.local.proot.Arch?,
+    alreadyAddedIds: Set<String>,
+    onUpdateUrl: (String) -> Unit,
+    onReload: () -> Unit,
+    onResetUrl: () -> Unit,
+    onUpdateSearch: (String) -> Unit,
+    onSetCompatibleOnly: (Boolean) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onInspect: (String) -> Unit,
+    onClearInspect: () -> Unit,
+    onConfirmAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val inspecting = state.inspectingScript != null
+    val query = state.searchQuery.trim().lowercase()
+    val filteredPacks = remember(state.manifest, query, state.compatibleOnly, activeDistroId, activeFamily, activeArch) {
+        state.manifest?.packs.orEmpty().filter { pack ->
+            val matchesQuery = query.isEmpty() ||
+                pack.id.lowercase().contains(query) ||
+                pack.label.lowercase().contains(query) ||
+                pack.description.lowercase().contains(query)
+            val compatible = !state.compatibleOnly || (
+                (activeFamily == null || pack.packages.containsKey(activeFamily)) &&
+                    (activeArch == null || activeArch in pack.supportedArches) &&
+                    sh.haven.core.local.proot.matchesGuestDistro(pack.distroRules, activeDistroId)
+                )
+            matchesQuery && compatible
+        }
+    }
+    val filteredServices = remember(state.manifest, query, state.compatibleOnly, activeDistroId, activeFamily, activeArch) {
+        state.manifest?.services.orEmpty().filter { svc ->
+            val matchesQuery = query.isEmpty() ||
+                svc.id.lowercase().contains(query) ||
+                svc.label.lowercase().contains(query) ||
+                svc.description.lowercase().contains(query)
+            val compatible = !state.compatibleOnly || (
+                (activeFamily == null || svc.packages.containsKey(activeFamily)) &&
+                    (activeArch == null || activeArch in svc.supportedArches) &&
+                    sh.haven.core.local.proot.matchesGuestDistro(svc.distroRules, activeDistroId)
+                )
+            matchesQuery && compatible
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (inspecting) {
+                    state.inspectingTitle ?: stringResource(AppR.string.app_recipe_catalog_title)
+                } else {
+                    stringResource(AppR.string.app_recipe_catalog_title)
+                },
+            )
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (inspecting) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(10.dp),
+                        ) {
+                            Text(
+                                text = state.inspectingScript.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        stringResource(AppR.string.app_recipe_catalog_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = state.url,
+                            onValueChange = onUpdateUrl,
+                            label = { Text(stringResource(AppR.string.app_recipe_catalog_url_label)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(onClick = onReload, enabled = !state.loading) {
+                            Text(stringResource(AppR.string.app_recipe_catalog_reload))
+                        }
+                    }
+                    if (state.url.trim() != sh.haven.core.local.proot.GuestRecipeRepository.DEFAULT_CATALOG_URL) {
+                        TextButton(onClick = onResetUrl, enabled = !state.loading) {
+                            Text(stringResource(AppR.string.app_recipe_catalog_reset_url))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = onUpdateSearch,
+                        label = { Text(stringResource(AppR.string.app_recipe_catalog_search_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FilterChip(
+                        selected = state.compatibleOnly,
+                        onClick = { onSetCompatibleOnly(!state.compatibleOnly) },
+                        label = { Text(stringResource(AppR.string.app_recipe_catalog_compatible_only)) },
+                    )
+                    if (state.loading) {
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    state.error?.let { err ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (!state.loading && state.manifest != null) {
+                        Spacer(Modifier.height(8.dp))
+                        if (filteredPacks.isEmpty() && filteredServices.isEmpty()) {
+                            Text(
+                                stringResource(AppR.string.app_recipe_catalog_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            if (filteredPacks.isNotEmpty()) {
+                                Text(
+                                    stringResource(AppR.string.app_recipe_catalog_packs_heading, filteredPacks.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                filteredPacks.forEach { pack ->
+                                    val added = pack.id in alreadyAddedIds
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !added) { onToggleSelect(pack.id) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = added || pack.id in state.selectedIds,
+                                            onCheckedChange = if (added) null else ({ onToggleSelect(pack.id) }),
+                                            enabled = !added,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(pack.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                            Text(
+                                                pack.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (added) {
+                                            Text(
+                                                stringResource(AppR.string.app_recipe_catalog_already_added),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        TextButton(onClick = { onInspect(pack.id) }) {
+                                            Text(stringResource(AppR.string.app_recipe_catalog_inspect_script))
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                            if (filteredServices.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    stringResource(AppR.string.app_recipe_catalog_services_heading, filteredServices.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                filteredServices.forEach { svc ->
+                                    val added = svc.id in alreadyAddedIds
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !added) { onToggleSelect(svc.id) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = added || svc.id in state.selectedIds,
+                                            onCheckedChange = if (added) null else ({ onToggleSelect(svc.id) }),
+                                            enabled = !added,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(svc.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                            Text(
+                                                svc.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (added) {
+                                            Text(
+                                                stringResource(AppR.string.app_recipe_catalog_already_added),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        TextButton(onClick = { onInspect(svc.id) }) {
+                                            Text(stringResource(AppR.string.app_recipe_catalog_inspect_script))
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!inspecting) {
+                TextButton(
+                    onClick = onConfirmAdd,
+                    enabled = !state.loading && state.selectedIds.isNotEmpty(),
+                ) {
+                    Text(stringResource(AppR.string.app_recipe_catalog_add_selected, state.selectedIds.size))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { if (inspecting) onClearInspect() else onDismiss() },
+                enabled = !state.loading,
+            ) {
+                Text(
+                    if (inspecting) {
+                        stringResource(AppR.string.app_recipe_catalog_back)
+                    } else {
+                        stringResource(R.string.common_cancel)
+                    },
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -981,22 +1346,57 @@ private fun RecipeImportDialog(
  * Only one VM runs at a time (TCG + phone RAM), so Start is disabled whenever
  * any VM is up or the manager is busy importing/booting.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SystemVmSection(
     state: SystemVmManager.VmState?,
     images: List<SystemVmManager.VmImage>,
     busy: Boolean,
+    pinnedItemKeys: Set<String> = emptySet(),
+    lockedItemKeys: Set<String> = emptySet(),
+    onTogglePin: (SystemVmManager.VmImage) -> Unit = {},
+    onToggleLock: (SystemVmManager.VmImage, title: String, subtitle: String) -> Unit = { _, _, _ -> },
     onImport: () -> Unit,
     onUpgradeQemu11: () -> Unit,
     onStart: (SystemVmManager.VmImage) -> Unit,
+    onEditPorts: (SystemVmManager.VmImage) -> Unit,
     onStop: () -> Unit,
-    onDelete: (SystemVmManager.VmImage) -> Unit,
+    onDelete: (SystemVmManager.VmImage, authTitle: String, authSubtitle: String) -> Unit,
 ) {
     val running = state?.status == SystemVmManager.Status.RUNNING
     val starting = state?.status == SystemVmManager.Status.STARTING
-    // Local copy: vncPort is a core:local property, which can't smart-cast across the module boundary.
+    // Local copy: vncPort/portForwards are core:local properties, which can't smart-cast across the module boundary.
     val vncPort = state?.vncPort
+    val activeForwards = state?.portForwards.orEmpty()
     val collapsible = images.isEmpty() && !running && !starting && !busy
+    var vmPendingDelete by remember { mutableStateOf<SystemVmManager.VmImage?>(null) }
+
+    vmPendingDelete?.let { pendingVm ->
+        val deleteAuthTitle = stringResource(AppR.string.app_item_auth_delete_title)
+        val authSubtitle = stringResource(AppR.string.app_item_auth_subtitle, pendingVm.label)
+        AlertDialog(
+            onDismissRequest = { vmPendingDelete = null },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+            title = { Text(stringResource(AppR.string.app_system_vm_delete_confirm_title, pendingVm.label)) },
+            text = { Text(stringResource(AppR.string.app_system_vm_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(pendingVm, deleteAuthTitle, authSubtitle)
+                    vmPendingDelete = null
+                }) {
+                    Text(
+                        stringResource(R.string.common_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vmPendingDelete = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
 
     @Composable
     fun Body() {
@@ -1011,7 +1411,15 @@ private fun SystemVmSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (running && vncPort != null) {
-                        stringResource(AppR.string.app_system_vm_running, vncPort)
+                        if (activeForwards.isNotEmpty()) {
+                            stringResource(
+                                AppR.string.app_system_vm_running_with_ports,
+                                vncPort,
+                                activeForwards.joinToString(", ") { it.formatSpec() },
+                            )
+                        } else {
+                            stringResource(AppR.string.app_system_vm_running, vncPort)
+                        }
                     } else {
                         stringResource(AppR.string.app_system_vm_starting)
                     },
@@ -1035,41 +1443,185 @@ private fun SystemVmSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            images.forEach { img ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            val orderedImages = remember(images, pinnedItemKeys) {
+                sh.haven.core.data.preferences.ProtectedItemKey.sortPinnedFirst(images, pinnedItemKeys) {
+                    sh.haven.core.data.preferences.ProtectedItemKey.systemVm(it.id)
+                }
+            }
+            orderedImages.forEach { img ->
+                val vmKey = sh.haven.core.data.preferences.ProtectedItemKey.systemVm(img.id)
+                val isPinned = vmKey in pinnedItemKeys
+                val isLocked = vmKey in lockedItemKeys
+                val unlockAuthTitle = stringResource(AppR.string.app_item_auth_unlock_title)
+                val authSubtitle = stringResource(AppR.string.app_item_auth_subtitle, img.label)
+                var rowMenuOpen by remember(img.id) { mutableStateOf(false) }
+
+                sh.haven.core.ui.SwipeLockBox(
+                    isLocked = isLocked,
+                    actionContentDescription = stringResource(
+                        if (isLocked) AppR.string.app_item_unlock else AppR.string.app_item_lock,
+                    ),
+                    onToggleLock = { onToggleLock(img, unlockAuthTitle, authSubtitle) },
+                    enabled = !busy,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(img.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                        val extras = buildList {
-                            add(img.arch.id)
-                            if (img.gpuMode != VmGpuMode.STD) add(img.gpuMode.id)
-                            if (img.uefi) add("UEFI")
-                            if (img.tpm2) add("TPM2")
-                        }.joinToString(" · ")
-                        Text(
-                            "%,d MB · %s".format(img.sizeBytes / (1024 * 1024), extras),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { onStart(img) },
-                        enabled = !busy && !running && !starting,
-                    ) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(AppR.string.app_system_vm_start_cd, img.label),
-                        )
-                    }
-                    IconButton(onClick = { onDelete(img) }, enabled = !busy) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(AppR.string.app_system_vm_delete_cd, img.label),
-                        )
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = { rowMenuOpen = true },
+                                    ),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        img.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isPinned) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Filled.PushPin,
+                                            contentDescription = stringResource(AppR.string.app_item_pinned_cd),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    if (isLocked) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Filled.Lock,
+                                            contentDescription = stringResource(AppR.string.app_item_locked_cd),
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                                val extras = buildList {
+                                    add(img.arch.id)
+                                    if (img.gpuMode != VmGpuMode.STD) add(img.gpuMode.id)
+                                    if (img.uefi) add("UEFI")
+                                    if (img.tpm2) add("TPM2")
+                                    if (img.portForwards.isNotEmpty()) {
+                                        add("TCP " + img.portForwards.joinToString(",") { it.formatSpec() })
+                                    }
+                                }.joinToString(" · ")
+                                Text(
+                                    "%,d MB · %s".format(img.sizeBytes / (1024 * 1024), extras),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onStart(img) },
+                                enabled = !busy && !running && !starting,
+                            ) {
+                                Icon(
+                                    Icons.Filled.PlayArrow,
+                                    contentDescription = stringResource(AppR.string.app_system_vm_start_cd, img.label),
+                                )
+                            }
+                            IconButton(onClick = { onEditPorts(img) }, enabled = !busy) {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = stringResource(AppR.string.app_system_vm_edit_ports_cd, img.label),
+                                )
+                            }
+                            if (isLocked) {
+                                IconButton(
+                                    onClick = { onToggleLock(img, unlockAuthTitle, authSubtitle) },
+                                    enabled = !busy,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Lock,
+                                        contentDescription = stringResource(AppR.string.app_item_unlock),
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { vmPendingDelete = img }, enabled = !busy) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = stringResource(AppR.string.app_system_vm_delete_cd, img.label),
+                                    )
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = rowMenuOpen,
+                            onDismissRequest = { rowMenuOpen = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (isPinned) AppR.string.app_item_unpin else AppR.string.app_item_pin,
+                                        ),
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Filled.PushPin, null) },
+                                onClick = {
+                                    rowMenuOpen = false
+                                    onTogglePin(img)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (isLocked) AppR.string.app_item_unlock else AppR.string.app_item_lock,
+                                        ),
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isLocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                                        null,
+                                    )
+                                },
+                                onClick = {
+                                    rowMenuOpen = false
+                                    onToggleLock(img, unlockAuthTitle, authSubtitle)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(AppR.string.app_system_vm_edit_ports_cd, img.label)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                enabled = !busy,
+                                onClick = {
+                                    rowMenuOpen = false
+                                    onEditPorts(img)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.common_delete)) },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isLocked) Icons.Filled.Lock else Icons.Filled.Delete,
+                                        null,
+                                    )
+                                },
+                                enabled = !busy && !isLocked,
+                                onClick = {
+                                    if (!isLocked) {
+                                        rowMenuOpen = false
+                                        vmPendingDelete = img
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
                 HorizontalDivider()
@@ -1134,6 +1686,7 @@ private fun PrimaryDesktopSection(
     viewModel: DesktopViewModel,
     umlState: Map<UmlDesktopManager.Kind, UmlDesktopManager.DesktopState>,
     prootStates: Map<ProotManager.DesktopEnvironment, DesktopManager.DesktopInstance>,
+    installedDesktops: Set<ProotManager.DesktopEnvironment>,
 ) {
     // Collected, not read through the ViewModel's plain getter: the switch
     // link only writes the preference, and nothing else on this screen
@@ -1142,7 +1695,6 @@ private fun PrimaryDesktopSection(
     val backendPref by viewModel.primaryDesktopBackendPref.collectAsState()
     val umlAvailable = viewModel.umlAvailable
     val quick = (backendPref.ifEmpty { if (umlAvailable) "quick" else "full" }) == "quick"
-    val installedDesktops = viewModel.installedDesktops
     // Quick is ready whenever the UML payload is present (startDesktop auto-installs
     // the requested kind in the same guest boot on first run); Full can start
     // when a proot DE is installed.
@@ -1402,12 +1954,14 @@ private fun SystemVmImportDialog(
     gpuMode: VmGpuMode,
     uefi: Boolean,
     tpm2: Boolean,
+    portForwards: String,
     onLabelChange: (String) -> Unit,
     onSourceChange: (String) -> Unit,
     onArchChange: (VmArch) -> Unit,
     onGpuModeChange: (VmGpuMode) -> Unit,
     onUefiChange: (Boolean) -> Unit,
     onTpm2Change: (Boolean) -> Unit,
+    onPortForwardsChange: (String) -> Unit,
     onImport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1449,12 +2003,14 @@ private fun SystemVmImportDialog(
                     gpuMode = gpuMode,
                     uefi = uefi,
                     tpm2 = tpm2,
+                    portForwards = portForwards,
                     onLabelChange = onLabelChange,
                     onSourceChange = onSourceChange,
                     onArchChange = onArchChange,
                     onGpuModeChange = onGpuModeChange,
                     onUefiChange = onUefiChange,
                     onTpm2Change = onTpm2Change,
+                    onPortForwardsChange = onPortForwardsChange,
                 )
             }
         }
@@ -1471,12 +2027,14 @@ private fun SystemVmImportDialog(
                         gpuMode = gpuMode,
                         uefi = uefi,
                         tpm2 = tpm2,
+                        portForwards = portForwards,
                         onLabelChange = onLabelChange,
                         onSourceChange = onSourceChange,
                         onArchChange = onArchChange,
                         onGpuModeChange = onGpuModeChange,
                         onUefiChange = onUefiChange,
                         onTpm2Change = onTpm2Change,
+                        onPortForwardsChange = onPortForwardsChange,
                     )
                 }
             },
@@ -1504,12 +2062,14 @@ private fun SystemVmImportFields(
     gpuMode: VmGpuMode,
     uefi: Boolean,
     tpm2: Boolean,
+    portForwards: String,
     onLabelChange: (String) -> Unit,
     onSourceChange: (String) -> Unit,
     onArchChange: (VmArch) -> Unit,
     onGpuModeChange: (VmGpuMode) -> Unit,
     onUefiChange: (Boolean) -> Unit,
     onTpm2Change: (Boolean) -> Unit,
+    onPortForwardsChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = label,
@@ -1593,6 +2153,57 @@ private fun SystemVmImportFields(
         )
         Switch(checked = tpm2, onCheckedChange = onTpm2Change)
     }
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = portForwards,
+        onValueChange = onPortForwardsChange,
+        label = { Text(stringResource(AppR.string.app_system_vm_import_ports)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        stringResource(AppR.string.app_system_vm_import_ports_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun SystemVmPortsDialog(
+    label: String,
+    spec: String,
+    onSpecChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(AppR.string.app_system_vm_edit_ports_title, label)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = spec,
+                    onValueChange = onSpecChange,
+                    label = { Text(stringResource(AppR.string.app_system_vm_import_ports)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(AppR.string.app_system_vm_import_ports_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSave) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
 }
 
 /** The global "Default display" defaults (resolution + scale) for all app windows. */
@@ -2347,6 +2958,7 @@ private fun BindingToggleRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DesktopManagerSection(
     installedDesktops: Set<ProotManager.DesktopEnvironment>,
@@ -2392,7 +3004,7 @@ private fun DesktopManagerSection(
     onOpenShellForDistro: (String) -> Unit,
     onAddDistro: (Distro) -> Unit,
     onAddForeignDistro: (Distro, sh.haven.core.local.proot.Arch) -> Unit,
-    onDeleteDistro: (Distro) -> Unit,
+    onDeleteDistro: (Distro, authTitle: String, authSubtitle: String) -> Unit,
     onInstall: (ProotManager.DesktopEnvironment) -> Unit,
     onStart: (ProotManager.DesktopEnvironment) -> Unit,
     onStop: (ProotManager.DesktopEnvironment) -> Unit,
@@ -2427,6 +3039,7 @@ private fun DesktopManagerSection(
         }
     }
     val showImportDialog by viewModel.showImportRootfs.collectAsState()
+    val showPullOciDialog by viewModel.showPullOciImage.collectAsState()
     val showCustomBindsDialog by viewModel.showCustomBinds.collectAsState()
     // #361: non-null while the Custom (X11) command dialog is open; true =
     // opened via Start on a blank command, so Save also starts the desktop.
@@ -2436,6 +3049,8 @@ private fun DesktopManagerSection(
     // The delete IconButton sits one tap away from Open-shell, so guard the
     // destructive rootfs wipe behind a confirm dialog.
     val distroPendingDelete by viewModel.distroPendingDelete.collectAsState()
+    val pinnedItemKeys by viewModel.pinnedItemKeys.collectAsState()
+    val lockedItemKeys by viewModel.lockedItemKeys.collectAsState()
     // #620: which distro add is awaiting confirmation (null = none). The
     // "+ <name>" rows start a few-hundred-MB download on tap, so guard them
     // behind a confirm the same way the delete row is guarded above.
@@ -2448,9 +3063,17 @@ private fun DesktopManagerSection(
     }
     val usbDriveAtCapacity = usbDriveActiveCount >= sh.haven.core.local.QemuManager.MAX_CONCURRENT_DRIVES
 
-    val activeDistroLabel = installedDistros.firstOrNull { it.id == activeDistroId }?.label
+    val baseDistroLabel = installedDistros.firstOrNull { it.id == activeDistroId }?.label
         ?: DistroCatalog.lookup(activeDistroId)?.label
         ?: activeDistroId
+    val rootfsSetupInFlight = rootfsSetupState is ProotManager.SetupState.Downloading ||
+        rootfsSetupState is ProotManager.SetupState.Extracting ||
+        rootfsSetupState is ProotManager.SetupState.Initializing
+    val activeDistroLabel = if (installedDistros.isEmpty() && !isRootfsReady && !rootfsSetupInFlight && rootfsSetupState !is ProotManager.SetupState.Error) {
+        baseDistroLabel + stringResource(AppR.string.app_desktop_install_distro_first)
+    } else {
+        baseDistroLabel
+    }
 
     Card(
         modifier = Modifier
@@ -2503,66 +3126,167 @@ private fun DesktopManagerSection(
                         // A plain Row with three sibling tap targets (switch /
                         // open-shell / delete), each a full 48dp IconButton or a
                         // weighted clickable label, hit-tests reliably.
-                        installedDistros.forEach { distro ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        val orderedInstalledDistros = remember(installedDistros, pinnedItemKeys) {
+                            sh.haven.core.data.preferences.ProtectedItemKey.sortPinnedFirst(
+                                installedDistros,
+                                pinnedItemKeys,
+                            ) { sh.haven.core.data.preferences.ProtectedItemKey.distro(it.id) }
+                        }
+                        orderedInstalledDistros.forEach { distro ->
+                            val distroKey = sh.haven.core.data.preferences.ProtectedItemKey.distro(distro.id)
+                            val isPinned = distroKey in pinnedItemKeys
+                            val isLocked = distroKey in lockedItemKeys
+                            val unlockAuthTitle = stringResource(AppR.string.app_item_auth_unlock_title)
+                            val authSubtitle = stringResource(AppR.string.app_item_auth_subtitle, distro.label)
+                            val ociMeta = remember(distro.id, distro.sizeEstimateMb) {
+                                viewModel.ociMetadataFor(distro.id)
+                            }
+                            sh.haven.core.ui.SwipeLockBox(
+                                isLocked = isLocked,
+                                actionContentDescription = stringResource(
+                                    if (isLocked) AppR.string.app_item_unlock else AppR.string.app_item_lock,
+                                ),
+                                onToggleLock = {
+                                    viewModel.toggleItemLocked(distroKey, unlockAuthTitle, authSubtitle)
+                                },
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clickable {
-                                            onSwitchDistro(distro.id)
-                                            distroMenuOpen = false
-                                        }
-                                        .padding(horizontal = 12.dp),
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    if (distro.id == activeDistroId) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .combinedClickable(
+                                                onClick = {
+                                                    onSwitchDistro(distro.id)
+                                                    distroMenuOpen = false
+                                                },
+                                                onLongClick = {
+                                                    viewModel.toggleItemPinned(distroKey)
+                                                },
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (distro.id == activeDistroId) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Column {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = distro.label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (isPinned) {
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Icon(
+                                                        Icons.Filled.PushPin,
+                                                        contentDescription = stringResource(AppR.string.app_item_pinned_cd),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                                if (isLocked) {
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Icon(
+                                                        Icons.Filled.Lock,
+                                                        contentDescription = stringResource(AppR.string.app_item_locked_cd),
+                                                        tint = MaterialTheme.colorScheme.tertiary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (ociMeta != null) {
+                                                Text(
+                                                    text = stringResource(
+                                                        AppR.string.app_desktop_oci_subtitle,
+                                                        ociMeta.imageRef,
+                                                        distro.sizeEstimateMb,
+                                                    ),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    IconButton(onClick = {
+                                        viewModel.toggleItemPinned(distroKey)
+                                    }) {
                                         Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
+                                            Icons.Filled.PushPin,
+                                            contentDescription = stringResource(
+                                                if (isPinned) AppR.string.app_item_unpin else AppR.string.app_item_pin,
+                                            ),
+                                            tint = if (isPinned) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        viewModel.toggleItemLocked(distroKey, unlockAuthTitle, authSubtitle)
+                                    }) {
+                                        Icon(
+                                            if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                            contentDescription = stringResource(
+                                                if (isLocked) AppR.string.app_item_unlock else AppR.string.app_item_lock,
+                                            ),
+                                            tint = if (isLocked) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    // Open a proot shell in this distro (#168). Switches
+                                    // the active distro and opens a local-shell tab.
+                                    IconButton(onClick = {
+                                        distroMenuOpen = false
+                                        onOpenShellForDistro(distro.id)
+                                    }) {
+                                        Icon(
+                                            Icons.Filled.Terminal,
+                                            contentDescription = stringResource(AppR.string.app_desktop_open_shell_cd, distro.label),
                                             modifier = Modifier.size(20.dp),
                                         )
-                                        Spacer(Modifier.width(8.dp))
                                     }
-                                    Text(distro.label)
-                                }
-                                // Open a proot shell in this distro (#168). Switches
-                                // the active distro and opens a local-shell tab.
-                                IconButton(onClick = {
-                                    distroMenuOpen = false
-                                    onOpenShellForDistro(distro.id)
-                                }) {
-                                    Icon(
-                                        Icons.Filled.Terminal,
-                                        contentDescription = stringResource(AppR.string.app_desktop_open_shell_cd, distro.label),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                IconButton(onClick = {
-                                    distroMenuOpen = false
-                                    pendingExportDistroId = distro.id
-                                    exportRootfsLauncher.launch("${distro.id}-rootfs.tar.gz")
-                                }) {
-                                    Icon(
-                                        Icons.Filled.Upload,
-                                        contentDescription = stringResource(AppR.string.app_desktop_export_rootfs),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                IconButton(onClick = {
-                                    distroMenuOpen = false
-                                    viewModel.setDistroPendingDelete(distro)
-                                }) {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = stringResource(AppR.string.app_desktop_delete_distro_cd, distro.label),
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    IconButton(onClick = {
+                                        distroMenuOpen = false
+                                        pendingExportDistroId = distro.id
+                                        exportRootfsLauncher.launch("${distro.id}-rootfs.tar.gz")
+                                    }) {
+                                        Icon(
+                                            Icons.Filled.Upload,
+                                            contentDescription = stringResource(AppR.string.app_desktop_export_rootfs),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    if (!isLocked) {
+                                        IconButton(onClick = {
+                                            distroMenuOpen = false
+                                            viewModel.setDistroPendingDelete(distro)
+                                        }) {
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = stringResource(AppR.string.app_desktop_delete_distro_cd, distro.label),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2594,9 +3318,16 @@ private fun DesktopManagerSection(
                                 },
                             )
                         }
-                        // Import a custom rootfs (#284) — also the path to a
-                        // second instance of a distro you already have (#302).
+                        // Pull an OCI / Docker image directly (#863) or import a custom rootfs (#284).
                         HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(AppR.string.app_desktop_pull_oci_image)) },
+                            leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            onClick = {
+                                distroMenuOpen = false
+                                viewModel.openPullOciImage()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(AppR.string.app_desktop_import_rootfs)) },
                             leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
@@ -2891,8 +3622,8 @@ private fun DesktopManagerSection(
                         // rootfs. Label reflects which path Retry
                         // will take.
                         val retryLabel = when (s.phase) {
-                            ProotManager.Phase.RootfsDownload,
                             ProotManager.Phase.RootfsExtract -> stringResource(AppR.string.app_desktop_retry_wipe)
+                            ProotManager.Phase.RootfsDownload,
                             ProotManager.Phase.BootstrapHook,
                             ProotManager.Phase.Baseline -> stringResource(AppR.string.app_desktop_retry_step)
                         }
@@ -3162,6 +3893,16 @@ private fun DesktopManagerSection(
             },
         )
     }
+    if (showPullOciDialog) {
+        val ociDraft by viewModel.pullOciImageDraft.collectAsState()
+        PullOciImageDialog(
+            draft = ociDraft,
+            onReferenceChange = { viewModel.updatePullOciReference(it) },
+            onDraftChange = { viewModel.setPullOciImageDraft(it) },
+            onDismiss = { viewModel.dismissPullOciImage() },
+            onConfirm = { viewModel.confirmPullOciImage() },
+        )
+    }
     if (showCustomBindsDialog) {
         val rows by viewModel.customBindsDraft.collectAsState()
         CustomBindsDialog(
@@ -3192,6 +3933,8 @@ private fun DesktopManagerSection(
         )
     }
     distroPendingDelete?.let { distro ->
+        val deleteAuthTitle = stringResource(AppR.string.app_item_auth_delete_title)
+        val authSubtitle = stringResource(AppR.string.app_item_auth_subtitle, distro.label)
         AlertDialog(
             onDismissRequest = { viewModel.setDistroPendingDelete(null) },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
@@ -3199,7 +3942,7 @@ private fun DesktopManagerSection(
             text = { Text(stringResource(AppR.string.app_desktop_delete_distro_confirm_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    onDeleteDistro(distro)
+                    onDeleteDistro(distro, deleteAuthTitle, authSubtitle)
                     viewModel.setDistroPendingDelete(null)
                 }) { Text(stringResource(R.string.common_delete)) }
             },
@@ -3417,6 +4160,161 @@ private fun ImportRootfsDialog(
         confirmButton = {
             TextButton(onClick = { onImport(id, label, family, source) }, enabled = valid) {
                 Text(stringResource(AppR.string.app_desktop_import_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(AppR.string.app_desktop_cancel)) }
+        },
+    )
+}
+
+private val OCI_PRESET_REFS = listOf(
+    "ubuntu:24.04",
+    "debian:trixie-slim",
+    "alpine:3.21",
+    "archlinux:latest",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PullOciImageDialog(
+    draft: DesktopViewModel.PullOciImageDraft,
+    onReferenceChange: (String) -> Unit,
+    onDraftChange: (DesktopViewModel.PullOciImageDraft) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var archMenuOpen by remember { mutableStateOf(false) }
+    var familyMenuOpen by remember { mutableStateOf(false) }
+    val autoText = stringResource(AppR.string.app_desktop_oci_auto)
+    val canPull = draft.imageReference.isNotBlank() && draft.error == null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(AppR.string.app_desktop_oci_dialog_title)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(AppR.string.app_desktop_oci_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OCI_PRESET_REFS.forEach { preset ->
+                        AssistChip(
+                            onClick = { onReferenceChange(preset) },
+                            label = { Text(preset, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = draft.imageReference,
+                    onValueChange = onReferenceChange,
+                    singleLine = true,
+                    isError = draft.error != null,
+                    supportingText = draft.error?.let { err -> { Text(err) } },
+                    label = { Text(stringResource(AppR.string.app_desktop_oci_ref_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = draft.id,
+                    onValueChange = { next ->
+                        val trimmed = next.trim()
+                        onDraftChange(
+                            draft.copy(
+                                id = trimmed,
+                                idManuallyEdited = trimmed.isNotEmpty(),
+                            ),
+                        )
+                    },
+                    singleLine = true,
+                    label = { Text(stringResource(AppR.string.app_desktop_import_id_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = draft.label,
+                    onValueChange = { next ->
+                        onDraftChange(
+                            draft.copy(
+                                label = next,
+                                labelManuallyEdited = next.isNotBlank(),
+                            ),
+                        )
+                    },
+                    singleLine = true,
+                    label = { Text(stringResource(AppR.string.app_desktop_import_label_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box {
+                        val archName = draft.archOverride?.slug ?: autoText
+                        AssistChip(
+                            onClick = { archMenuOpen = true },
+                            label = { Text("${stringResource(AppR.string.app_desktop_oci_arch)}: $archName") },
+                            trailingIcon = { Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        )
+                        DropdownMenu(expanded = archMenuOpen, onDismissRequest = { archMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(autoText) },
+                                onClick = {
+                                    onDraftChange(draft.copy(archOverride = null))
+                                    archMenuOpen = false
+                                },
+                            )
+                            sh.haven.core.local.proot.Arch.entries.forEach { a ->
+                                DropdownMenuItem(
+                                    text = { Text(a.slug) },
+                                    onClick = {
+                                        onDraftChange(draft.copy(archOverride = a))
+                                        archMenuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        val familyName = draft.familyOverride?.name ?: autoText
+                        AssistChip(
+                            onClick = { familyMenuOpen = true },
+                            label = { Text("${stringResource(AppR.string.app_desktop_import_family)}: $familyName") },
+                            trailingIcon = { Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        )
+                        DropdownMenu(expanded = familyMenuOpen, onDismissRequest = { familyMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(autoText) },
+                                onClick = {
+                                    onDraftChange(draft.copy(familyOverride = null))
+                                    familyMenuOpen = false
+                                },
+                            )
+                            sh.haven.core.local.proot.PackageFamily.entries.forEach { f ->
+                                DropdownMenuItem(
+                                    text = { Text(f.name) },
+                                    onClick = {
+                                        onDraftChange(draft.copy(familyOverride = f))
+                                        familyMenuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = canPull) {
+                Text(stringResource(AppR.string.app_desktop_oci_confirm))
             }
         },
         dismissButton = {
@@ -3838,7 +4736,7 @@ private fun DesktopSetupDialog(
                                     label = { Text(stringResource(R.string.connections_desktop_shell)) },
                                     singleLine = true,
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = shellExpanded) },
-                                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
                                 )
                                 ExposedDropdownMenu(
                                     expanded = shellExpanded,

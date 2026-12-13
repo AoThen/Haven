@@ -27,6 +27,13 @@ class RdpInputModeTest {
     }
 
     @Test
+    fun `effectiveRdpInputMode forces TOUCHPAD when relativeMouseOnly is true (#608)`() {
+        assertEquals("TOUCHPAD", effectiveRdpInputMode("DIRECT", touchscreenCapable = false, relativeMouseOnly = true))
+        assertEquals("TOUCHPAD", effectiveRdpInputMode("TOUCHSCREEN", touchscreenCapable = true, relativeMouseOnly = true))
+        assertEquals("TOUCHPAD", effectiveRdpInputMode("TOUCHPAD", touchscreenCapable = false, relativeMouseOnly = true))
+    }
+
+    @Test
     fun `nextRdpInputMode cycles 3-way when touchscreenCapable is true`() {
         val step1 = nextRdpInputMode("DIRECT", touchscreenCapable = true)
         assertEquals("TOUCHPAD", step1)
@@ -108,6 +115,20 @@ class RdpInputModeTest {
         assertEquals(2f, panned.zoom, 0.001f)
         assertEquals(150f, panned.panX, 0.001f)
         assertEquals(-80f, panned.panY, 0.001f)
+
+        val deepZoom = applyViewportPinch(
+            zoom = 5f,
+            panX = 0f,
+            panY = 0f,
+            prevSpan = 100f,
+            span = 500f,
+            centroid = Offset(540f, 1000f),
+            viewWidth = 1080f,
+            viewHeight = 2000f,
+            fbWidth = 4480,
+            fbHeight = 1754,
+        )
+        assertEquals(20f, deepZoom.zoom, 0.001f)
     }
 
     @Test

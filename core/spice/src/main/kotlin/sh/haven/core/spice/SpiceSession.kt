@@ -9,8 +9,10 @@ import sh.haven.spice.CursorData
 import sh.haven.spice.FrameCallback
 import sh.haven.spice.FrameData
 import sh.haven.spice.MouseButton
+import sh.haven.spice.MouseModeCallback
 import sh.haven.spice.SessionCallback
 import sh.haven.spice.SpiceClient
+import sh.haven.spice.SpiceCompression
 import sh.haven.spice.SpiceConfig
 import java.io.Closeable
 import java.nio.ByteBuffer
@@ -35,6 +37,7 @@ class SpiceSession(
     private val password: String?,
     private val width: Int = 1920,
     private val height: Int = 1080,
+    preferredCompression: SpiceCompression = SpiceCompression.AUTO,
     onDisconnected: (() -> Unit)? = null,
     private val verboseBuffer: ConcurrentLinkedQueue<String>? = null,
 ) : Closeable {
@@ -42,6 +45,10 @@ class SpiceSession(
     @Volatile
     private var closed = false
     private var client: SpiceClient? = null
+    private val _preferredCompression = MutableStateFlow(preferredCompression)
+
+    /** Client-preferred SPICE still-image compression mode (#607). */
+    val preferredCompression: StateFlow<SpiceCompression> get() = _preferredCompression
     private val frameBuffer = SpiceFrameBuffer<Bitmap>(
         allocate = { w, h -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) },
         writePixels = { bmp, pixels -> bmp.copyPixelsFromBuffer(ByteBuffer.wrap(pixels)) },
@@ -66,6 +73,14 @@ class SpiceSession(
     /** Bumped once per in-place framebuffer update so draw scopes repaint (#607). */
     val frameSeq: StateFlow<Long> get() = _frameSeq
     private val _frameSeq = MutableStateFlow(0L)
+
+    /**
+     * True when the SPICE server uses `SPICE_MOUSE_MODE_SERVER` (relative PS/2
+     * mouse deltas; absolute coordinates ignored, #608). Updated on `MAIN_INIT`
+     * and `MAIN_MOUSE_MODE`.
+     */
+    val serverMouseMode: StateFlow<Boolean> get() = _serverMouseMode
+    private val _serverMouseMode = MutableStateFlow(false)
 
     /**
      * Called when the server pushes a new cursor shape / visibility. Args mirror
@@ -118,6 +133,7 @@ class SpiceSession(
 
         try {
             val c = SpiceClient(SpiceConfig(width.toUShort(), height.toUShort()))
+            c.setPreferredCompression(_preferredCompression.value)
             client = c
 
             c.setFrameCallback(object : FrameCallback {
@@ -156,10 +172,22 @@ class SpiceSession(
                 }
             })
 
+            c.setMouseModeCallback(object : MouseModeCallback {
+                override fun onMouseMode(serverMode: Boolean) {
+                    if (closed) return
+                    val prev = _serverMouseMode.value
+                    _serverMouseMode.value = serverMode
+                    if (prev != serverMode) {
+                        log("D", "mouse mode: ${if (serverMode) "SERVER (relative)" else "CLIENT (absolute)"}")
+                    }
+                }
+            })
+
             c.setSessionCallback(object : SessionCallback {
                 override fun onConnected(width: UShort, height: UShort) {
                     if (closed) return
-                    log("D", "SPICE session established: ${width}x${height}")
+                    _serverMouseMode.value = c.isServerMouseMode()
+                    log("D", "SPICE session established: ${width}x${height} (serverMouseMode=${_serverMouseMode.value})")
                     onConnected?.invoke(width.toInt(), height.toInt())
                 }
 
@@ -242,6 +270,15 @@ class SpiceSession(
         client?.sendMouseMove(x, y)
     }
 
+    fun sendMouseDelta(dx: Int, dy: Int) {
+        if (closed || (dx == 0 && dy == 0)) return
+        val n = ++mouseMoveCount
+        if (n <= 10 || n % 100 == 0L) {
+            log("D", "input: mouse delta #$n -> ($dx,$dy)")
+        }
+        client?.sendMouseDelta(dx, dy)
+    }
+
     fun sendMouseButton(button: MouseButton, pressed: Boolean) {
         if (closed) return
         log("D", "input: mouse $button ${if (pressed) "down" else "up"} (after $mouseMoveCount moves)")
@@ -250,7 +287,13 @@ class SpiceSession(
 
     fun sendMouseClick(x: Int, y: Int, button: MouseButton = MouseButton.LEFT) {
         if (closed) return
-        sendMouseMove(x, y)
+        // #608: in SPICE_MOUSE_MODE_SERVER (PS/2 relative mouse), touchpad
+        // motion already positioned the guest cursor via unclamped deltas;
+        // sending virtualCursor (x, y) here would diff against last_pointer
+        // and jump the pointer away right before clicking.
+        if (!_serverMouseMode.value) {
+            sendMouseMove(x, y)
+        }
         sendMouseButton(button, true)
         sendMouseButton(button, false)
     }
@@ -276,6 +319,18 @@ class SpiceSession(
         return sb.toString().trimEnd()
     }
 
+    /**
+     * Request a preferred SPICE still-image compression mode before or during a
+     * live session (#607, `SPICE_MSGC_DISPLAY_PREFERRED_COMPRESSION`).
+     */
+    fun setPreferredCompression(compression: SpiceCompression) {
+        _preferredCompression.value = compression
+        if (!closed) {
+            log("D", "preferred compression -> $compression")
+            runCatching { client?.setPreferredCompression(compression) }
+        }
+    }
+
     override fun close() {
         if (closed) return
         closed = true
@@ -290,6 +345,19 @@ class SpiceSession(
         // #425: never call recycle() on a bitmap Compose's RenderThread may
         // still be drawing; drop the reference and let NativeAllocationRegistry free it.
         frameBuffer.clear()
+    }
+
+    companion object {
+        fun parseCompression(code: String?): SpiceCompression = when (code?.trim()?.uppercase()) {
+            "OFF", "UNCOMPRESSED" -> SpiceCompression.OFF
+            "AUTO_GLZ" -> SpiceCompression.AUTO_GLZ
+            "AUTO_LZ" -> SpiceCompression.AUTO_LZ
+            "QUIC" -> SpiceCompression.QUIC
+            "GLZ" -> SpiceCompression.GLZ
+            "LZ" -> SpiceCompression.LZ
+            "LZ4" -> SpiceCompression.LZ4
+            else -> SpiceCompression.AUTO
+        }
     }
 }
 

@@ -139,6 +139,7 @@ class UserPreferencesRepository @Inject constructor(
     private val mouseInputEnabledKey = booleanPreferencesKey("mouse_input_enabled")
     private val swipeArrowsModeKey = booleanPreferencesKey("swipe_arrows_mode")
     private val terminalRightClickKey = booleanPreferencesKey("terminal_right_click")
+    private val terminalMouseDragKey = booleanPreferencesKey("terminal_mouse_drag")
     private val allowStandardKeyboardKey = booleanPreferencesKey("allow_standard_keyboard")
     private val rawKeyboardModeKey = booleanPreferencesKey("raw_keyboard_mode")
     // Custom keyboard mode (#115 follow-up) — when on, overrides the
@@ -153,6 +154,7 @@ class UserPreferencesRepository @Inject constructor(
     private val imeFlagNoPersonalizedLearningKey = booleanPreferencesKey("ime_flag_no_personalized_learning")
     private val interceptCtrlShiftVKey = booleanPreferencesKey("intercept_ctrl_shift_v")
     private val reflowTerminalOnKeyboardKey = booleanPreferencesKey("reflow_terminal_on_keyboard")
+    private val terminalKeyboardReflowModeKey = stringPreferencesKey("terminal_keyboard_reflow_mode")
     private val terminalTabTitlesFollowSessionKey = booleanPreferencesKey("terminal_tab_titles_follow_session")
     private val showTerminalTabBarKey = booleanPreferencesKey("show_terminal_tab_bar")
     private val terminalShortcutToolbarKey = stringPreferencesKey("terminal_shortcut_toolbar")
@@ -1025,6 +1027,17 @@ class UserPreferencesRepository @Inject constructor(
         }
     }
 
+    /** Forward one-finger drags immediately as SGR mouse drags to TUI apps (termlib#3). */
+    val terminalMouseDrag: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[terminalMouseDragKey] ?: false
+    }
+
+    suspend fun setTerminalMouseDrag(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[terminalMouseDragKey] = enabled
+        }
+    }
+
     /** Use standard keyboard (voice, swipe, autocomplete) instead of secure password-style input. */
     val allowStandardKeyboard: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[allowStandardKeyboardKey] ?: false
@@ -1129,14 +1142,32 @@ class UserPreferencesRepository @Inject constructor(
      * and mouse-tracking apps reflow regardless; this extends reflow to plain
      * primary-buffer TUIs the heuristics can't detect.
      */
-    val reflowTerminalOnKeyboard: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[reflowTerminalOnKeyboardKey] ?: false
+    val terminalKeyboardReflowMode: Flow<TerminalKeyboardReflowMode> = dataStore.data.map { prefs ->
+        val raw = prefs[terminalKeyboardReflowModeKey]
+        if (raw != null) {
+            TerminalKeyboardReflowMode.fromString(raw)
+        } else if (prefs[reflowTerminalOnKeyboardKey] == true) {
+            TerminalKeyboardReflowMode.ALWAYS
+        } else {
+            TerminalKeyboardReflowMode.AUTO
+        }
+    }
+
+    suspend fun setTerminalKeyboardReflowMode(mode: TerminalKeyboardReflowMode) {
+        dataStore.edit { prefs ->
+            prefs[terminalKeyboardReflowModeKey] = mode.name
+            prefs[reflowTerminalOnKeyboardKey] = (mode == TerminalKeyboardReflowMode.ALWAYS)
+        }
+    }
+
+    val reflowTerminalOnKeyboard: Flow<Boolean> = terminalKeyboardReflowMode.map { mode ->
+        mode == TerminalKeyboardReflowMode.ALWAYS
     }
 
     suspend fun setReflowTerminalOnKeyboard(enabled: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[reflowTerminalOnKeyboardKey] = enabled
-        }
+        setTerminalKeyboardReflowMode(
+            if (enabled) TerminalKeyboardReflowMode.ALWAYS else TerminalKeyboardReflowMode.OFF,
+        )
     }
 
     /**
@@ -2800,6 +2831,38 @@ class UserPreferencesRepository @Inject constructor(
         }
     }
 
+    /** How a forwarded agent key asks before it signs (see core/ssh AgentSignConfirmation). */
+    enum class AgentSignConfirm { OFF, TAP, BIOMETRIC }
+
+    private val agentSignConfirmKey = stringPreferencesKey("agent_sign_confirm")
+
+    /** Global: ask before each forwarded-agent signature (off by default, as upstream). */
+    val agentSignConfirm: Flow<AgentSignConfirm> = dataStore.data.map { prefs ->
+        prefs[agentSignConfirmKey]
+            ?.let { v -> AgentSignConfirm.entries.firstOrNull { it.name == v } }
+            ?: AgentSignConfirm.OFF
+    }
+
+    suspend fun setAgentSignConfirm(mode: AgentSignConfirm) {
+        dataStore.edit { prefs ->
+            prefs[agentSignConfirmKey] = mode.name
+        }
+    }
+
+    private val agentSignTimeoutKey = intPreferencesKey("agent_sign_timeout_seconds")
+
+    /** How long an agent-sign question waits before it is refused. One of [AGENT_SIGN_TIMEOUTS]. */
+    val agentSignTimeoutSeconds: Flow<Int> = dataStore.data.map { prefs ->
+        prefs[agentSignTimeoutKey]?.takeIf { it in AGENT_SIGN_TIMEOUTS } ?: AGENT_SIGN_TIMEOUT_DEFAULT
+    }
+
+    suspend fun setAgentSignTimeoutSeconds(seconds: Int) {
+        require(seconds in AGENT_SIGN_TIMEOUTS) { "Unsupported agent sign timeout: $seconds" }
+        dataStore.edit { prefs ->
+            prefs[agentSignTimeoutKey] = seconds
+        }
+    }
+
     private val sshRefuseRsaKey = booleanPreferencesKey("ssh_refuse_rsa")
 
     /** Global default: refuse RSA host keys and RSA user auth algorithms on SSH connections (off by default). */
@@ -2823,6 +2886,80 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setSshRequirePqKex(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[sshRequirePqKexKey] = enabled
+        }
+    }
+
+    // #925: profile IDs of jump-host / SSH-carrier parents whose dependent
+    // sub-connections are folded in the Connections list.
+    private val collapsedParentProfileIdsKey = stringSetPreferencesKey("collapsed_parent_profile_ids")
+
+    val collapsedParentProfileIds: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[collapsedParentProfileIdsKey] ?: emptySet()
+    }
+
+    suspend fun toggleCollapsedParentProfile(profileId: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[collapsedParentProfileIdsKey] ?: emptySet()
+            prefs[collapsedParentProfileIdsKey] =
+                if (profileId in current) current - profileId else current + profileId
+        }
+    }
+
+    suspend fun clearCollapsedParentProfile(profileId: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[collapsedParentProfileIdsKey] ?: return@edit
+            if (profileId in current) {
+                prefs[collapsedParentProfileIdsKey] = current - profileId
+            }
+        }
+    }
+
+    // #940: Pin-to-top and biometric/device-credential Delete-Lock keys
+    // across Connections, PRoot distros, and QEMU System VM images.
+    private val pinnedItemKeysKey = stringSetPreferencesKey("pinned_item_keys")
+    private val lockedItemKeysKey = stringSetPreferencesKey("locked_item_keys")
+
+    val pinnedItemKeys: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[pinnedItemKeysKey] ?: emptySet()
+    }
+
+    val lockedItemKeys: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[lockedItemKeysKey] ?: emptySet()
+    }
+
+    suspend fun isItemLocked(itemKey: String): Boolean =
+        itemKey in (dataStore.data.first()[lockedItemKeysKey] ?: emptySet())
+
+    suspend fun toggleItemPinned(itemKey: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[pinnedItemKeysKey] ?: emptySet()
+            prefs[pinnedItemKeysKey] =
+                if (itemKey in current) current - itemKey else current + itemKey
+        }
+    }
+
+    suspend fun setItemPinned(itemKey: String, pinned: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[pinnedItemKeysKey] ?: emptySet()
+            prefs[pinnedItemKeysKey] = if (pinned) current + itemKey else current - itemKey
+        }
+    }
+
+    suspend fun setItemLocked(itemKey: String, locked: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[lockedItemKeysKey] ?: emptySet()
+            prefs[lockedItemKeysKey] = if (locked) current + itemKey else current - itemKey
+        }
+    }
+
+    suspend fun clearProtectedItem(itemKey: String) {
+        dataStore.edit { prefs ->
+            prefs[pinnedItemKeysKey]?.let { pinned ->
+                if (itemKey in pinned) prefs[pinnedItemKeysKey] = pinned - itemKey
+            }
+            prefs[lockedItemKeysKey]?.let { locked ->
+                if (itemKey in locked) prefs[lockedItemKeysKey] = locked - itemKey
+            }
         }
     }
 
@@ -2857,10 +2994,10 @@ class UserPreferencesRepository @Inject constructor(
         val supportsScrollback: Boolean = true,
     ) {
         NONE("None", null, null, supportsScrollback = false),
-        TMUX("tmux", "https://github.com/tmux/tmux/wiki", { name -> "tmux new-session -A -s $name \\; set -gq allow-passthrough on \\; set -gq mouse on" }),
+        TMUX("tmux", "https://github.com/tmux/tmux/wiki", { name -> "tmux new-session -A -s $name \\; set -gq allow-passthrough on \\; set -gq mouse on \\; set -q set-titles on \\; set -q status-interval 1 \\; set -q set-titles-string \"#T [haven-mux:alt=#{alternate_on},panes=#{window_panes}]\"" }),
         ZELLIJ("zellij", "https://zellij.dev", { name -> "zellij attach $name --create" }),
         SCREEN("screen", "https://www.gnu.org/software/screen/", { name -> "screen -dRR $name" }, supportsScrollback = false),
-        BYOBU("byobu", "https://www.byobu.org", { name -> "byobu new-session -A -s $name \\; set -gq mouse on" }),
+        BYOBU("byobu", "https://www.byobu.org", { name -> "byobu new-session -A -s $name \\; set -gq mouse on \\; set -q set-titles on \\; set -q status-interval 1 \\; set -q set-titles-string \"#T [haven-mux:alt=#{alternate_on},panes=#{window_panes}]\"" }),
         HERDR("herdr", "https://herdr.dev", { name -> "herdr --session $name" }),
         PSMUX("psmux", "https://github.com/psmux/psmux", { name -> "psmux new-session -A -s $name" }),
         RMUX("rmux", "https://github.com/Helvesec/rmux", { name -> "rmux new-session -A -s $name \\; set -gq allow-passthrough on \\; set -gq mouse on" });
@@ -2897,6 +3034,26 @@ class UserPreferencesRepository @Inject constructor(
         companion object {
             fun fromString(value: String?): TerminalShortcutToolbar =
                 entries.find { it.name == value } ?: SHOW
+        }
+    }
+
+    /**
+     * Soft-keyboard resize policy for the terminal:
+     * - [OFF]: never resize the PTY when the soft keyboard opens or closes;
+     *   shift the rendered canvas upward instead (avoids SIGWINCH redraw storms
+     *   in tmux / full-transcript TUIs over high-RTT VPN links).
+     * - [AUTO]: resize on alternate-screen / mouse-mode apps, shift view on
+     *   plain line-mode shells.
+     * - [ALWAYS]: always resize the PTY to fit above the soft keyboard.
+     */
+    enum class TerminalKeyboardReflowMode {
+        OFF,
+        AUTO,
+        ALWAYS;
+
+        companion object {
+            fun fromString(value: String?): TerminalKeyboardReflowMode =
+                entries.find { it.name == value } ?: AUTO
         }
     }
 
@@ -2954,6 +3111,10 @@ class UserPreferencesRepository @Inject constructor(
          */
         const val MIN_RDP_DIMENSION = 200
         const val MAX_RDP_DIMENSION = 8192
+
+        /** Wait-time choices (seconds) for an agent-sign question. */
+        val AGENT_SIGN_TIMEOUTS = listOf(30, 60, 120, 300)
+        const val AGENT_SIGN_TIMEOUT_DEFAULT = 60
 
         const val DEFAULT_SCROLLBACK_ROWS = 1000
         const val MIN_SCROLLBACK_ROWS = 100

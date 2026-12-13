@@ -599,6 +599,89 @@
      }
     },
     {
+     "name": "share_intake_saved_one",
+     "en": "Saved to Downloads: %1$s",
+     "comment": "Share intake (#959)",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "تم الحفظ في التنزيلات: %1$s",
+      "bn": "ডাউনলোডে সংরক্ষিত হয়েছে: %1$s",
+      "de": "In Downloads gespeichert: %1$s",
+      "es": "Guardado en Descargas: %1$s",
+      "fr": "Enregistré dans Téléchargements : %1$s",
+      "hi": "डाउनलोड में सहेजा गया: %1$s",
+      "ja": "ダウンロードに保存しました: %1$s",
+      "ko": "다운로드에 저장됨: %1$s",
+      "pt": "Salvo em Downloads: %1$s",
+      "ru": "Сохранено в «Загрузки»: %1$s",
+      "zh": "已保存到下载内容：%1$s"
+     }
+    },
+    {
+     "name": "share_intake_saved_many",
+     "en": "Saved %1$d files to Downloads",
+     "comment": "Share intake (#959)",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "تم حفظ %1$d ملفات في التنزيلات",
+      "bn": "ডাউনলোডে %1$dটি ফাইল সংরক্ষিত হয়েছে",
+      "de": "%1$d Dateien in Downloads gespeichert",
+      "es": "Se guardaron %1$d archivos en Descargas",
+      "fr": "%1$d fichiers enregistrés dans Téléchargements",
+      "hi": "डाउनलोड में %1$d फ़ाइलें सहेजी गईं",
+      "ja": "%1$d 件のファイルをダウンロードに保存しました",
+      "ko": "파일 %1$d개를 다운로드에 저장했습니다",
+      "pt": "%1$d arquivos salvos em Downloads",
+      "ru": "Сохранено файлов в «Загрузки»: %1$d",
+      "zh": "已将 %1$d 个文件保存到下载内容"
+     }
+    },
+    {
+     "name": "share_intake_partial",
+     "en": "Saved %1$d of %2$d files to Downloads",
+     "comment": "Share intake (#959)",
+     "args": [
+      "%1$d",
+      "%2$d"
+     ],
+     "t": {
+      "ar": "تم حفظ %1$d من أصل %2$d ملفات في التنزيلات",
+      "bn": "ডাউনলোডে %2$dটির মধ্যে %1$dটি ফাইল সংরক্ষিত হয়েছে",
+      "de": "%1$d von %2$d Dateien in Downloads gespeichert",
+      "es": "Se guardaron %1$d de %2$d archivos en Descargas",
+      "fr": "%1$d fichiers sur %2$d enregistrés dans Téléchargements",
+      "hi": "डाउनलोड में %2$d में से %1$d फ़ाइलें सहेजी गईं",
+      "ja": "%2$d 件中 %1$d 件のファイルをダウンロードに保存しました",
+      "ko": "파일 %2$d개 중 %1$d개를 다운로드에 저장했습니다",
+      "pt": "%1$d de %2$d arquivos salvos em Downloads",
+      "ru": "Сохранено %1$d из %2$d файлов в «Загрузки»",
+      "zh": "已将 %1$d/%2$d 个文件保存到下载内容"
+     }
+    },
+    {
+     "name": "share_intake_failed",
+     "en": "Could not save the shared file to Downloads",
+     "comment": "Share intake (#959)",
+     "args": [],
+     "t": {
+      "ar": "تعذّر حفظ الملف المشترك في التنزيلات",
+      "bn": "শেয়ার করা ফাইলটি ডাউনলোডে সংরক্ষণ করা যায়নি",
+      "de": "Die freigegebene Datei konnte nicht in Downloads gespeichert werden",
+      "es": "No se pudo guardar el archivo compartido en Descargas",
+      "fr": "Échec de sauvegarde du fichier partagé dans Téléchargements",
+      "hi": "साझा फ़ाइल डाउनलोड में सहेजी नहीं जा सकी",
+      "ja": "共有ファイルをダウンロードに保存できませんでした",
+      "ko": "공유한 파일을 다운로드에 저장할 수 없습니다",
+      "pt": "Não foi possível salvar o arquivo compartilhado em Downloads",
+      "ru": "Не удалось сохранить файл в «Загрузки»",
+      "zh": "无法将共享文件保存到下载内容"
+     }
+    },
+    {
      "name": "battery_title",
      "en": "Keep connections alive?",
      "comment": "Battery optimization",
@@ -4007,6 +4090,113 @@
      }
     },
     {
+     "name": "app_system_vm_import_ports",
+     "en": "Loopback TCP port forwards",
+     "comment": "Desktop manager: system VM (#326)",
+     "args": [],
+     "t": {
+      "ar": "توجيه منافذ TCP المحلية",
+      "bn": "লুপব্যাক TCP পোর্ট ফরওয়ার্ড",
+      "de": "Loopback-TCP-Portweiterleitungen",
+      "es": "Reenvío de puertos TCP locales",
+      "fr": "Redirections de ports TCP locaux",
+      "hi": "लूपबैक TCP पोर्ट फ़ॉरवर्ड",
+      "ja": "ループバック TCP ポート転送",
+      "ko": "루프백 TCP 포트 포워딩",
+      "pt": "Redirecionamento de portas TCP locais",
+      "ru": "Локальное перенаправление TCP-портов",
+      "sr": "Локално прослеђивање TCP портова",
+      "zh": "本地回环 TCP 端口转发"
+     }
+    },
+    {
+     "name": "app_system_vm_import_ports_hint",
+     "en": "Optional host:guest pairs on 127.0.0.1 (e.g. 2222:22, 5555:5555 for SSH or ADB; host port 1024–65535).",
+     "comment": "Desktop manager: system VM (#326)",
+     "args": [],
+     "t": {
+      "ar": "أزواج host:guest اختيارية على 127.0.0.1 (مثل 2222:22 أو 5555:5555 لـ SSH أو ADB؛ منفذ المضيف 1024–65535).",
+      "bn": "127.0.0.1-এ ঐচ্ছিক host:guest জোড়া (যেমন SSH বা ADB-এর জন্য 2222:22, 5555:5555; হোস্ট পোর্ট 1024–65535)।",
+      "de": "Optionale host:guest-Paare auf 127.0.0.1 (z. B. 2222:22, 5555:5555 für SSH oder ADB; Host-Port 1024–65535).",
+      "es": "Pares host:guest opcionales en 127.0.0.1 (p. ej. 2222:22, 5555:5555 para SSH o ADB; puerto anfitrión 1024–65535).",
+      "fr": "Paires host:guest facultatives sur 127.0.0.1 (ex. 2222:22, 5555:5555 pour SSH ou ADB ; port hôte 1024–65535).",
+      "hi": "127.0.0.1 पर वैकल्पिक host:guest जोड़े (जैसे SSH या ADB के लिए 2222:22, 5555:5555; होस्ट पोर्ट 1024–65535)।",
+      "ja": "127.0.0.1 上の任意の host:guest ペア（例: SSH や ADB 用に 2222:22, 5555:5555。ホストポート 1024–65535）。",
+      "ko": "127.0.0.1의 선택적 host:guest 쌍 (예: SSH 또는 ADB용 2222:22, 5555:5555, 호스트 포트 1024–65535).",
+      "pt": "Pares host:guest opcionais em 127.0.0.1 (ex.: 2222:22, 5555:5555 para SSH ou ADB; porta do host 1024–65535).",
+      "ru": "Необязательные пары host:guest на 127.0.0.1 (например, 2222:22, 5555:5555 для SSH или ADB; порт хоста 1024–65535).",
+      "sr": "Опциони парови host:guest на 127.0.0.1 (нпр. 2222:22, 5555:5555 за SSH или ADB; порт домаћина 1024–65535).",
+      "zh": "可选的 127.0.0.1 host:guest 映射（例如用于 SSH 或 ADB 的 2222:22, 5555:5555；宿主机端口 1024–65535）。"
+     }
+    },
+    {
+     "name": "app_system_vm_edit_ports_cd",
+     "en": "Port forwards for %1$s",
+     "comment": "Desktop manager: system VM (#326)",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "توجيه المنافذ لـ %1$s",
+      "bn": "%1$s-এর পোর্ট ফরওয়ার্ড",
+      "de": "Portweiterleitungen für %1$s",
+      "es": "Reenvío de puertos para %1$s",
+      "fr": "Redirections de ports pour %1$s",
+      "hi": "%1$s के लिए पोर्ट फ़ॉरवर्ड",
+      "ja": "%1$s のポート転送",
+      "ko": "%1$s 포트 포워딩",
+      "pt": "Redirecionamento de portas para %1$s",
+      "ru": "Перенаправление портов для %1$s",
+      "sr": "Прослеђивање портова за %1$s",
+      "zh": "%1$s 的端口转发"
+     }
+    },
+    {
+     "name": "app_system_vm_edit_ports_title",
+     "en": "Port forwards · %1$s",
+     "comment": "Desktop manager: system VM (#326)",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "توجيه المنافذ · %1$s",
+      "bn": "পোর্ট ফরওয়ার্ড · %1$s",
+      "de": "Portweiterleitungen · %1$s",
+      "es": "Reenvío de puertos · %1$s",
+      "fr": "Redirections de ports · %1$s",
+      "hi": "पोर्ट फ़ॉरवर्ड · %1$s",
+      "ja": "ポート転送 · %1$s",
+      "ko": "포트 포워딩 · %1$s",
+      "pt": "Redirecionamento de portas · %1$s",
+      "ru": "Перенаправление портов · %1$s",
+      "sr": "Прослеђивање портова · %1$s",
+      "zh": "端口转发 · %1$s"
+     }
+    },
+    {
+     "name": "app_system_vm_running_with_ports",
+     "en": "Running · VNC 127.0.0.1:%1$d · TCP %2$s",
+     "comment": "Desktop manager: system VM (#326)",
+     "args": [
+      "%1$d",
+      "%2$s"
+     ],
+     "t": {
+      "ar": "قيد التشغيل · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "bn": "চলছে · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "de": "Läuft · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "es": "En ejecución · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "fr": "En cours · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "hi": "चालू · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "ja": "実行中 · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "ko": "실행 중 · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "pt": "Em execução · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "ru": "Запущено · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "sr": "Ради · VNC 127.0.0.1:%1$d · TCP %2$s",
+      "zh": "运行中 · VNC 127.0.0.1:%1$d · TCP %2$s"
+     }
+    },
+    {
      "name": "app_uml_desktop_title",
      "en": "UML guest desktop",
      "comment": "Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md)",
@@ -4323,7 +4513,7 @@
     },
     {
      "name": "app_desktop_add_foreign_distro",
-     "en": "+ %1$s %2$s — emulated, slower  (~%3$d MB)",
+     "en": "+ %1$s %2$s (emulated: slower, higher battery use, ~%3$d MB)",
      "comment": "Desktop manager: distro / rootfs",
      "args": [
       "%1$s",
@@ -4331,18 +4521,18 @@
       "%3$d"
      ],
      "t": {
-      "ar": "+ %1$s %2$s — عبر المحاكاة، أبطأ  (~%3$d MB)",
-      "bn": "+ %1$s %2$s — এমুলেটেড, ধীর  (~%3$d MB)",
-      "de": "+ %1$s %2$s — emuliert, langsamer  (~%3$d MB)",
-      "es": "+ %1$s %2$s — emulado, más lento  (~%3$d MB)",
-      "fr": "+ %1$s %2$s — émulé, plus lent  (~%3$d Mo)",
-      "hi": "+ %1$s %2$s — एम्युलेटेड, धीमा  (~%3$d MB)",
-      "ja": "+ %1$s %2$s — エミュレーション実行、低速  (~%3$d MB)",
-      "ko": "+ %1$s %2$s — 에뮬레이션 실행, 느림  (~%3$d MB)",
-      "pt": "+ %1$s %2$s — emulado, mais lento  (~%3$d MB)",
-      "ru": "+ %1$s %2$s — эмуляция, медленнее  (~%3$d МБ)",
-      "sr": "+ %1$s %2$s — емулирано, спорије (~%3$d MB)",
-      "zh": "+ %1$s %2$s — 模拟运行，较慢  (~%3$d MB)"
+      "ar": "+ %1$s %2$s (عبر المحاكاة: أبطأ، استهلاك أعلى للبطارية، ~%3$d MB)",
+      "bn": "+ %1$s %2$s (এমুলেটেড: ধীর, বেশি ব্যাটারি খরচ, ~%3$d MB)",
+      "de": "+ %1$s %2$s (emuliert: langsamer, höherer Akkuverbrauch, ~%3$d MB)",
+      "es": "+ %1$s %2$s (emulado: más lento, mayor uso de batería, ~%3$d MB)",
+      "fr": "+ %1$s %2$s (émulé : plus lent, consomme plus de batterie, ~%3$d Mo)",
+      "hi": "+ %1$s %2$s (एम्युलेटेड: धीमा, अधिक बैटरी खपत, ~%3$d MB)",
+      "ja": "+ %1$s %2$s（エミュレーション: 低速・バッテリー消費増、~%3$d MB）",
+      "ko": "+ %1$s %2$s (에뮬레이션: 느림, 배터리 소모 증가, ~%3$d MB)",
+      "pt": "+ %1$s %2$s (emulado: mais lento, maior consumo de bateria, ~%3$d MB)",
+      "ru": "+ %1$s %2$s (эмуляция: медленнее, выше расход батареи, ~%3$d МБ)",
+      "sr": "+ %1$s %2$s (емулирано: спорије, већа потрошња батерије, ~%3$d MB)",
+      "zh": "+ %1$s %2$s（模拟运行：较慢、更耗电，~%3$d MB）"
      }
     },
     {
@@ -4391,25 +4581,25 @@
     },
     {
      "name": "app_desktop_add_foreign_distro_confirm_body",
-     "en": "This downloads and extracts the %1$s rootfs for emulated use, about %2$d MB. It can take a while on a slow connection.",
+     "en": "This downloads and extracts the %1$s rootfs for QEMU emulation, about %2$d MB. Emulated distros run slower and use more CPU and battery than native distros. It can take a while on a slow connection.",
      "comment": "Desktop manager: distro / rootfs",
      "args": [
       "%1$s",
       "%2$d"
      ],
      "t": {
-      "ar": "يؤدي هذا إلى تنزيل واستخراج نظام الجذر rootfs لـ %1$s للاستخدام المحاكى، حوالي %2$d ميغابايت. قد يستغرق بعض الوقت على اتصال بطيء.",
-      "bn": "এটি emulated ব্যবহারের জন্য %1$s rootfs ডাউনলোড ও এক্সট্র্যাক্ট করবে, প্রায় %2$d এমবি। ধীর সংযোগে কিছু সময় লাগতে পারে।",
-      "de": "Dadurch wird das %1$s-rootfs für emulierte Nutzung heruntergeladen und entpackt, etwa %2$d MB. Bei einer langsamen Verbindung kann es eine Weile dauern.",
-      "es": "Esto descarga y extrae el rootfs %1$s para uso emulado, unos %2$d MB. Puede tardar un poco con una conexión lenta.",
-      "fr": "Cela télécharge et extrait le rootfs %1$s pour une utilisation émulée, environ %2$d Mo. Cela peut prendre un moment sur une connexion lente.",
-      "hi": "यह emulated उपयोग के लिए %1$s rootfs डाउनलोड और निकालेगा, लगभग %2$d MB। धीमे कनेक्शन पर कुछ समय लग सकता है।",
-      "ja": "エミュレート使用のために %1$s の rootfs をダウンロードして展開します。約 %2$d MB です。遅い接続では時間がかかることがあります。",
-      "ko": "에뮬레이트 사용을 위해 %1$s rootfs를 다운로드하고 압축을 해제합니다. 약 %2$d MB입니다. 느린 연결에서는 시간이 걸릴 수 있습니다.",
-      "pt": "Isso baixa e extrai o rootfs %1$s para uso emulado, cerca de %2$d MB. Pode demorar um pouco em uma conexão lenta.",
-      "ru": "Это скачает и распакует rootfs %1$s для эмулируемого использования, около %2$d МБ. На медленном соединении это может занять время.",
-      "sr": "Ово преузима и издваја %1$s rootfs за емулирану употребу, отприлике %2$d MB. Преко споре везе може да потраје.",
-      "zh": "这将下载并解压用于模拟运行的 %1$s rootfs，约 %2$d MB。在慢速连接上可能需要一段时间。"
+      "ar": "يؤدي هذا إلى تنزيل واستخراج نظام الجذر rootfs لـ %1$s لمحاكاة QEMU، حوالي %2$d ميغابايت. تعمل التوزيعات المحاكاة ببطء أكبر وتستهلك قدراً أكبر من المعالج والبطارية مقارنةً بالتوزيعات الأصلية. قد يستغرق الأمر بعض الوقت على اتصال بطيء.",
+      "bn": "এটি QEMU এমুলেশনের জন্য %1$s rootfs ডাউনলোড ও এক্সট্র্যাক্ট করবে, প্রায় %2$d এমবি। এমুলেটেড ডিস্ট্রো ধীরগতিতে চলে এবং নেটিভ ডিস্ট্রোর তুলনায় বেশি CPU ও ব্যাটারি ব্যবহার করে। ধীর সংযোগে কিছু সময় লাগতে পারে।",
+      "de": "Dadurch wird das %1$s-rootfs für die QEMU-Emulation heruntergeladen und entpackt, etwa %2$d MB. Emulierte Distributionen laufen langsamer und benötigen mehr CPU und Akku als native Distributionen. Bei einer langsamen Verbindung kann es eine Weile dauern.",
+      "es": "Esto descarga y extrae el rootfs %1$s para emulación QEMU, unos %2$d MB. Las distribuciones emuladas funcionan más lento y consumen más CPU y batería que las nativas. Puede tardar un poco con una conexión lenta.",
+      "fr": "Cela télécharge et extrait le rootfs %1$s pour l\\'émulation QEMU, environ %2$d Mo. Les distributions émulées sont plus lentes et consomment davantage de processeur et de batterie que les distributions natives. Cela peut prendre un moment sur une connexion lente.",
+      "hi": "यह QEMU एम्युलेशन के लिए %1$s rootfs डाउनलोड और निकालेगा, लगभग %2$d MB। एम्युलेटेड डिस्ट्रो धीमे चलते हैं और नेटिव डिस्ट्रो की तुलना में अधिक CPU और बैटरी का उपयोग करते हैं। धीमे कनेक्शन पर कुछ समय लग सकता है।",
+      "ja": "QEMU エミュレーション用に %1$s の rootfs をダウンロードして展開します（約 %2$d MB）。エミュレートされたディストリビューションはネイティブより動作が遅く、CPU とバッテリーを多く消費します。低速な接続では時間がかかることがあります。",
+      "ko": "QEMU 에뮬레이션용 %1$s rootfs를 다운로드하고 압축을 해제합니다(약 %2$d MB). 에뮬레이션된 배포판은 네이티브보다 느리게 동작하며 CPU와 배터리를 더 많이 소모합니다. 느린 연결에서는 시간이 걸릴 수 있습니다.",
+      "pt": "Isso baixa e extrai o rootfs %1$s para emulação QEMU, cerca de %2$d MB. Distribuições emuladas são mais lentas e consomem mais CPU e bateria do que as nativas. Pode demorar um pouco em uma conexão lenta.",
+      "ru": "Это скачает и распакует rootfs %1$s для эмуляции QEMU, около %2$d МБ. Эмулируемые дистрибутивы работают медленнее и потребляют больше ресурсов ЦП и заряда батареи, чем нативные. На медленном соединении это может занять время.",
+      "sr": "Ово преузима и издваја %1$s rootfs за QEMU емулацију, отприлике %2$d MB. Емулиране дистрибуције раде спорије и троше више процесора и батерије од изворних. Преко споре везе може да потраје.",
+      "zh": "这将下载并解压用于 QEMU 模拟运行的 %1$s rootfs，约 %2$d MB。模拟运行的发行版速度较慢，且比原生发行版消耗更多 CPU 和电量。在慢速连接上可能需要一段时间。"
      }
     },
     {
@@ -8045,6 +8235,1138 @@
       "sr": "Сачувај",
       "zh": "保存"
      }
+    },
+    {
+     "name": "agent_sign_title",
+     "en": "Allow SSH key use?",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "السماح باستخدام مفتاح SSH؟",
+      "bn": "SSH কী ব্যবহারের অনুমতি দেবেন?",
+      "de": "SSH-Schlüssel verwenden?",
+      "es": "¿Permitir el uso de la clave SSH?",
+      "fr": "Autoriser l\\'utilisation de la clé SSH ?",
+      "hi": "SSH कुंजी के उपयोग की अनुमति दें?",
+      "ja": "SSH鍵の使用を許可しますか？",
+      "ko": "SSH 키 사용을 허용할까요?",
+      "pt": "Permitir o uso da chave SSH?",
+      "ru": "Разрешить использование SSH-ключа?",
+      "sr": "Дозволити употребу SSH кључа?",
+      "zh": "允许使用 SSH 密钥？"
+     }
+    },
+    {
+     "name": "agent_sign_from",
+     "en": "From: %1$s",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "من: %1$s",
+      "bn": "থেকে: %1$s",
+      "de": "Von: %1$s",
+      "es": "Desde: %1$s",
+      "fr": "De : %1$s",
+      "hi": "से: %1$s",
+      "ja": "接続元: %1$s",
+      "ko": "출처: %1$s",
+      "pt": "De: %1$s",
+      "ru": "От: %1$s",
+      "sr": "Од: %1$s",
+      "zh": "来自：%1$s"
+     }
+    },
+    {
+     "name": "agent_sign_key",
+     "en": "Key: %1$s",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "المفتاح: %1$s",
+      "bn": "কী: %1$s",
+      "de": "Schlüssel: %1$s",
+      "es": "Clave: %1$s",
+      "fr": "Clé : %1$s",
+      "hi": "कुंजी: %1$s",
+      "ja": "鍵: %1$s",
+      "ko": "키: %1$s",
+      "pt": "Chave: %1$s",
+      "ru": "Ключ: %1$s",
+      "sr": "Кључ: %1$s",
+      "zh": "密钥：%1$s"
+     }
+    },
+    {
+     "name": "agent_sign_explain",
+     "en": "Something on this connection asked your forwarded agent to sign with this key.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "طلب شيء ما على هذا الاتصال من الوكيل المُمرَّر التوقيع بهذا المفتاح.",
+      "bn": "এই সংযোগের কিছু একটা আপনার ফরোয়ার্ড করা এজেন্টকে এই কী দিয়ে স্বাক্ষর করতে বলেছে।",
+      "de": "Etwas auf dieser Verbindung hat Ihren weitergeleiteten Agenten gebeten, mit diesem Schlüssel zu signieren.",
+      "es": "Algo en esta conexión pidió a tu agente reenviado que firmara con esta clave.",
+      "fr": "Quelque chose sur cette connexion a demandé à votre agent transféré de signer avec cette clé.",
+      "hi": "इस कनेक्शन पर किसी चीज़ ने आपके फ़ॉरवर्ड किए गए एजेंट से इस कुंजी से हस्ताक्षर करने को कहा।",
+      "ja": "この接続上の何かが、転送されたエージェントにこの鍵での署名を求めました。",
+      "ko": "이 연결의 무언가가 전달된 에이전트에 이 키로 서명하도록 요청했습니다.",
+      "pt": "Algo nesta conexão pediu ao seu agente encaminhado para assinar com esta chave.",
+      "ru": "Что-то в этом подключении попросило ваш перенаправленный агент подписать этим ключом.",
+      "sr": "Нешто на овој вези је затражило од вашег прослеђеног агента да потпише овим кључем.",
+      "zh": "此连接上的某个程序请求您转发的代理使用此密钥签名。"
+     }
+    },
+    {
+     "name": "agent_sign_allow",
+     "en": "Allow",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "سماح",
+      "bn": "অনুমতি দিন",
+      "de": "Zulassen",
+      "es": "Permitir",
+      "fr": "Autoriser",
+      "hi": "अनुमति दें",
+      "ja": "許可",
+      "ko": "허용",
+      "pt": "Permitir",
+      "ru": "Разрешить",
+      "sr": "Дозволи",
+      "zh": "允许"
+     }
+    },
+    {
+     "name": "agent_sign_deny",
+     "en": "Deny",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "رفض",
+      "bn": "প্রত্যাখ্যান করুন",
+      "de": "Ablehnen",
+      "es": "Denegar",
+      "fr": "Refuser",
+      "hi": "अस्वीकार करें",
+      "ja": "拒否",
+      "ko": "거부",
+      "pt": "Negar",
+      "ru": "Отклонить",
+      "sr": "Одбиј",
+      "zh": "拒绝"
+     }
+    },
+    {
+     "name": "agent_sign_prompt_subtitle",
+     "en": "%1$s, key %2$s",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s",
+      "%2$s"
+     ],
+     "t": {
+      "ar": "%1$s، المفتاح %2$s",
+      "bn": "%1$s, কী %2$s",
+      "de": "%1$s, Schlüssel %2$s",
+      "es": "%1$s, clave %2$s",
+      "fr": "%1$s, clé %2$s",
+      "hi": "%1$s, कुंजी %2$s",
+      "ja": "%1$s、鍵 %2$s",
+      "ko": "%1$s, 키 %2$s",
+      "pt": "%1$s, chave %2$s",
+      "ru": "%1$s, ключ %2$s",
+      "sr": "%1$s, кључ %2$s",
+      "zh": "%1$s，密钥 %2$s"
+     }
+    },
+    {
+     "name": "agent_sign_channel_name",
+     "en": "SSH key use requests",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "طلبات استخدام مفتاح SSH",
+      "bn": "SSH কী ব্যবহারের অনুরোধ",
+      "de": "Anfragen zur SSH-Schlüsselnutzung",
+      "es": "Solicitudes de uso de clave SSH",
+      "fr": "Demandes d\\'utilisation de clé SSH",
+      "hi": "SSH कुंजी उपयोग अनुरोध",
+      "ja": "SSH鍵の使用リクエスト",
+      "ko": "SSH 키 사용 요청",
+      "pt": "Pedidos de uso de chave SSH",
+      "ru": "Запросы на использование SSH-ключа",
+      "sr": "Захтеви за употребу SSH кључа",
+      "zh": "SSH 密钥使用请求"
+     }
+    },
+    {
+     "name": "agent_sign_channel_desc",
+     "en": "Asks before a forwarded SSH agent key signs. Refused if not answered within the wait time set in Settings.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "يسأل قبل أن يوقّع مفتاح وكيل SSH المُمرَّر. يُرفض الطلب إذا لم تتم الإجابة خلال مدة الانتظار المحددة في الإعدادات.",
+      "bn": "ফরোয়ার্ড করা SSH এজেন্ট কী স্বাক্ষর করার আগে জিজ্ঞাসা করে। সেটিংসে বেছে নেওয়া অপেক্ষার সময়ের মধ্যে উত্তর না দিলে প্রত্যাখ্যাত হয়।",
+      "de": "Fragt nach, bevor ein weitergeleiteter SSH-Agent-Schlüssel signiert. Abgelehnt, wenn innerhalb der in den Einstellungen gewählten Wartezeit keine Antwort kommt.",
+      "es": "Pregunta antes de que una clave del agente SSH reenviado firme. Se rechaza si no se responde dentro del tiempo de espera elegido en Ajustes.",
+      "fr": "Demande avant qu\\'une clé d\\'agent SSH transférée ne signe. Refusé sans réponse dans le délai choisi dans les paramètres.",
+      "hi": "फ़ॉरवर्ड की गई SSH एजेंट कुंजी के हस्ताक्षर करने से पहले पूछता है। सेटिंग्स में चुने गए प्रतीक्षा समय में उत्तर न मिलने पर अस्वीकार।",
+      "ja": "転送されたSSHエージェントの鍵が署名する前に確認します。設定で選んだ待ち時間内に応答がない場合は拒否されます。",
+      "ko": "전달된 SSH 에이전트 키가 서명하기 전에 묻습니다. 설정에서 정한 대기 시간 안에 응답하지 않으면 거부됩니다.",
+      "pt": "Pergunta antes que uma chave do agente SSH encaminhado assine. Recusado se não houver resposta dentro do tempo de espera definido nas Configurações.",
+      "ru": "Спрашивает перед подписью перенаправленным ключом SSH-агента. Запрос отклоняется, если нет ответа за время ожидания, заданное в настройках.",
+      "sr": "Пита пре него што кључ прослеђеног SSH агента потпише. Одбија се ако нема одговора у року изабраном у подешавањима.",
+      "zh": "在转发的 SSH 代理密钥签名前询问。如果在设置中选择的等待时间内未回答，则拒绝。"
+     }
+    },
+    {
+     "name": "agent_sign_notif_title",
+     "en": "SSH key use: %1$s",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "استخدام مفتاح SSH: %1$s",
+      "bn": "SSH কী ব্যবহার: %1$s",
+      "de": "SSH-Schlüsselnutzung: %1$s",
+      "es": "Uso de clave SSH: %1$s",
+      "fr": "Utilisation de clé SSH : %1$s",
+      "hi": "SSH कुंजी उपयोग: %1$s",
+      "ja": "SSH鍵の使用: %1$s",
+      "ko": "SSH 키 사용: %1$s",
+      "pt": "Uso de chave SSH: %1$s",
+      "ru": "Использование SSH-ключа: %1$s",
+      "sr": "Употреба SSH кључа: %1$s",
+      "zh": "SSH 密钥使用：%1$s"
+     }
+    },
+    {
+     "name": "agent_sign_notif_tap",
+     "en": "Key %1$s wants to sign. Allow?",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "المفتاح %1$s يريد التوقيع. هل تسمح؟",
+      "bn": "কী %1$s স্বাক্ষর করতে চায়। অনুমতি দেবেন?",
+      "de": "Schlüssel %1$s möchte signieren. Zulassen?",
+      "es": "La clave %1$s quiere firmar. ¿Permitir?",
+      "fr": "La clé %1$s veut signer. Autoriser ?",
+      "hi": "कुंजी %1$s हस्ताक्षर करना चाहती है। अनुमति दें?",
+      "ja": "鍵 %1$s が署名しようとしています。許可しますか？",
+      "ko": "키 %1$s이(가) 서명하려고 합니다. 허용할까요?",
+      "pt": "A chave %1$s quer assinar. Permitir?",
+      "ru": "Ключ %1$s хочет подписать. Разрешить?",
+      "sr": "Кључ %1$s жели да потпише. Дозволити?",
+      "zh": "密钥 %1$s 请求签名。允许吗？"
+     }
+    },
+    {
+     "name": "agent_sign_notif_verify",
+     "en": "Key %1$s wants to sign. Tap to verify in Haven.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "المفتاح %1$s يريد التوقيع. انقر للتحقق في Haven.",
+      "bn": "কী %1$s স্বাক্ষর করতে চায়। Haven-এ যাচাই করতে ট্যাপ করুন।",
+      "de": "Schlüssel %1$s möchte signieren. Tippen, um in Haven zu bestätigen.",
+      "es": "La clave %1$s quiere firmar. Toca para verificar en Haven.",
+      "fr": "La clé %1$s veut signer. Touchez pour vérifier dans Haven.",
+      "hi": "कुंजी %1$s हस्ताक्षर करना चाहती है। Haven में सत्यापित करने के लिए टैप करें।",
+      "ja": "鍵 %1$s が署名しようとしています。タップしてHavenで確認してください。",
+      "ko": "키 %1$s이(가) 서명하려고 합니다. 탭하여 Haven에서 확인하세요.",
+      "pt": "A chave %1$s quer assinar. Toque para verificar no Haven.",
+      "ru": "Ключ %1$s хочет подписать. Нажмите, чтобы подтвердить в Haven.",
+      "sr": "Кључ %1$s жели да потпише. Додирните да потврдите у Haven-у.",
+      "zh": "密钥 %1$s 请求签名。点按以在 Haven 中验证。"
+     }
+    },
+    {
+     "name": "agent_sign_notif_timeout",
+     "en": "Refused automatically in %1$d s if you do not answer.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "يُرفض تلقائيًا بعد %1$d ث إذا لم تُجب.",
+      "bn": "উত্তর না দিলে %1$d সেকেন্ডে স্বয়ংক্রিয়ভাবে প্রত্যাখ্যাত হবে।",
+      "de": "Wird nach %1$d s automatisch abgelehnt, wenn Sie nicht antworten.",
+      "es": "Se rechaza automáticamente en %1$d s si no respondes.",
+      "fr": "Refusé automatiquement dans %1$d s sans réponse.",
+      "hi": "उत्तर न देने पर %1$d सेकंड में अपने आप अस्वीकार।",
+      "ja": "応答がない場合、%1$d秒後に自動的に拒否されます。",
+      "ko": "응답하지 않으면 %1$d초 후 자동으로 거부됩니다.",
+      "pt": "Recusado automaticamente em %1$d s se você não responder.",
+      "ru": "Автоматически отклоняется через %1$d с, если вы не ответите.",
+      "sr": "Аутоматски се одбија за %1$d с ако не одговорите.",
+      "zh": "如果您未回答，将在 %1$d 秒后自动拒绝。"
+     }
+    },
+    {
+     "name": "agent_sign_notif_public_title",
+     "en": "SSH key use request",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "طلب استخدام مفتاح SSH",
+      "bn": "SSH কী ব্যবহারের অনুরোধ",
+      "de": "Anfrage zur SSH-Schlüsselnutzung",
+      "es": "Solicitud de uso de clave SSH",
+      "fr": "Demande d\\'utilisation de clé SSH",
+      "hi": "SSH कुंजी उपयोग अनुरोध",
+      "ja": "SSH鍵の使用リクエスト",
+      "ko": "SSH 키 사용 요청",
+      "pt": "Pedido de uso de chave SSH",
+      "ru": "Запрос на использование SSH-ключа",
+      "sr": "Захтев за употребу SSH кључа",
+      "zh": "SSH 密钥使用请求"
+     }
+    },
+    {
+     "name": "agent_sign_notif_public_text",
+     "en": "Unlock to answer.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "افتح القفل للإجابة.",
+      "bn": "উত্তর দিতে আনলক করুন।",
+      "de": "Zum Antworten entsperren.",
+      "es": "Desbloquea para responder.",
+      "fr": "Déverrouillez pour répondre.",
+      "hi": "उत्तर देने के लिए अनलॉक करें।",
+      "ja": "ロックを解除して応答してください。",
+      "ko": "잠금을 해제하여 응답하세요.",
+      "pt": "Desbloqueie para responder.",
+      "ru": "Разблокируйте, чтобы ответить.",
+      "sr": "Откључајте да бисте одговорили.",
+      "zh": "解锁以回答。"
+     }
+    },
+    {
+     "name": "agent_sign_purpose_login",
+     "en": "Purpose: log in as %1$s",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "الغرض: تسجيل الدخول باسم %1$s",
+      "bn": "উদ্দেশ্য: %1$s হিসেবে লগ ইন",
+      "de": "Zweck: Anmeldung als %1$s",
+      "es": "Propósito: iniciar sesión como %1$s",
+      "fr": "But : connexion en tant que %1$s",
+      "hi": "उद्देश्य: %1$s के रूप में लॉग इन",
+      "ja": "目的: %1$s としてログイン",
+      "ko": "목적: %1$s(으)로 로그인",
+      "pt": "Finalidade: entrar como %1$s",
+      "ru": "Цель: вход как %1$s",
+      "sr": "Сврха: пријава као %1$s",
+      "zh": "用途：以 %1$s 身份登录"
+     }
+    },
+    {
+     "name": "agent_sign_purpose_sshsig",
+     "en": "Purpose: sign data (label %1$s)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "الغرض: توقيع بيانات (التسمية %1$s)",
+      "bn": "উদ্দেশ্য: ডেটা স্বাক্ষর (লেবেল %1$s)",
+      "de": "Zweck: Daten signieren (Bezeichnung %1$s)",
+      "es": "Propósito: firmar datos (etiqueta %1$s)",
+      "fr": "But : signer des données (étiquette %1$s)",
+      "hi": "उद्देश्य: डेटा पर हस्ताक्षर (लेबल %1$s)",
+      "ja": "目的: データへの署名（ラベル %1$s）",
+      "ko": "목적: 데이터 서명(레이블 %1$s)",
+      "pt": "Finalidade: assinar dados (rótulo %1$s)",
+      "ru": "Цель: подпись данных (метка %1$s)",
+      "sr": "Сврха: потписивање података (ознака %1$s)",
+      "zh": "用途：签名数据（标签 %1$s）"
+     }
+    },
+    {
+     "name": "agent_sign_purpose_unknown",
+     "en": "Purpose: not recognised",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "الغرض: غير معروف",
+      "bn": "উদ্দেশ্য: শনাক্ত হয়নি",
+      "de": "Zweck: nicht erkannt",
+      "es": "Propósito: no reconocido",
+      "fr": "But : non reconnu",
+      "hi": "उद्देश्य: पहचाना नहीं गया",
+      "ja": "目的: 不明",
+      "ko": "목적: 알 수 없음",
+      "pt": "Finalidade: não reconhecida",
+      "ru": "Цель: не распознана",
+      "sr": "Сврха: није препозната",
+      "zh": "用途：无法识别"
+     }
+    },
+    {
+     "name": "app_desktop_spice_compression_cd",
+     "en": "SPICE image compression",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "ضغط صور SPICE",
+      "bn": "SPICE ছবি সংকোচন",
+      "de": "SPICE-Bildkomprimierung",
+      "es": "Compresión de imagen SPICE",
+      "fr": "Compression d\\'image SPICE",
+      "hi": "SPICE छवि संपीड़न",
+      "ja": "SPICE 画像圧縮",
+      "ko": "SPICE 이미지 압축",
+      "pt": "Compressão de imagem SPICE",
+      "ru": "Сжатие изображения SPICE",
+      "sr": "SPICE компресија слике",
+      "zh": "SPICE 图像压缩"
+     }
+    },
+    {
+     "name": "app_desktop_spice_compression_auto",
+     "en": "Auto (server default)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تلقائي (افتراضي الخادم)",
+      "bn": "স্বয়ংক্রিয় (সার্ভার ডিফল্ট)",
+      "de": "Automatisch (Serverstandard)",
+      "es": "Automático (predeterminado del servidor)",
+      "fr": "Auto (défaut du serveur)",
+      "hi": "स्वतः (सर्वर डिफ़ॉल्ट)",
+      "ja": "自動（サーバー既定）",
+      "ko": "자동(서버 기본값)",
+      "pt": "Automático (padrão do servidor)",
+      "ru": "Авто (по умолчанию сервера)",
+      "sr": "Аутоматски (подразумевано сервера)",
+      "zh": "自动（服务器默认）"
+     }
+    },
+    {
+     "name": "app_desktop_spice_compression_off",
+     "en": "Off (uncompressed)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "إيقاف (بدون ضغط)",
+      "bn": "বন্ধ (অসংকুচিত)",
+      "de": "Aus (unkomprimiert)",
+      "es": "Desactivado (sin comprimir)",
+      "fr": "Désactivé (non compressé)",
+      "hi": "बंद (असंपीड़ित)",
+      "ja": "オフ（非圧縮）",
+      "ko": "끔(비압축)",
+      "pt": "Desativado (sem compressão)",
+      "ru": "Выкл. (без сжатия)",
+      "sr": "Искључено (некомпримовано)",
+      "zh": "关闭（不压缩）"
+     }
+    },
+    {
+     "name": "app_desktop_pull_oci_image",
+     "en": "Pull OCI / Docker image…",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "سحب صورة OCI / Docker…",
+      "bn": "OCI / Docker ইমেজ পুল করুন…",
+      "de": "OCI- / Docker-Image abrufen…",
+      "es": "Descargar imagen OCI / Docker…",
+      "fr": "Télécharger une image OCI / Docker…",
+      "hi": "OCI / Docker इमेज पुल करें…",
+      "ja": "OCI / Docker イメージを取得…",
+      "ko": "OCI / Docker 이미지 가져오기…",
+      "pt": "Baixar imagem OCI / Docker…",
+      "ru": "Скачать образ OCI / Docker…",
+      "sr": "Преузми OCI / Docker слику…",
+      "zh": "拉取 OCI / Docker 镜像…"
+     }
+    },
+    {
+     "name": "app_desktop_oci_dialog_title",
+     "en": "Pull OCI / Docker image",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "سحب صورة OCI / Docker",
+      "bn": "OCI / Docker ইমেজ পুল",
+      "de": "OCI- / Docker-Image abrufen",
+      "es": "Descargar imagen OCI / Docker",
+      "fr": "Télécharger une image OCI / Docker",
+      "hi": "OCI / Docker इमेज पुल करें",
+      "ja": "OCI / Docker イメージを取得",
+      "ko": "OCI / Docker 이미지 가져오기",
+      "pt": "Baixar imagem OCI / Docker",
+      "ru": "Скачать образ OCI / Docker",
+      "sr": "Преузми OCI / Docker слику",
+      "zh": "拉取 OCI / Docker 镜像"
+     }
+    },
+    {
+     "name": "app_desktop_oci_description",
+     "en": "Download a public container image directly from Docker Hub, GHCR, Quay, or another OCI v2 registry and extract its layers into a guest rootfs without a container daemon.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "نزّل صورة حاوية عامة مباشرة من Docker Hub أو GHCR أو Quay أو أي سجل OCI v2 واستخرج طبقاتها إلى نظام جذر ضيف بدون خدمة حاويات.",
+      "bn": "কনটেইনার ডেমন ছাড়াই সরাসরি Docker Hub, GHCR, Quay বা অন্য OCI v2 রেজিস্ট্রি থেকে পাবলিক ইমেজ ডাউনলোড করে গেস্ট রুটএফএসে এক্সট্র্যাক্ট করুন।",
+      "de": "Öffentliches Container-Image direkt von Docker Hub, GHCR, Quay oder einer anderen OCI-v2-Registry laden und ohne Container-Daemon als Gast-Rootfs entpacken.",
+      "es": "Descarga una imagen pública directamente desde Docker Hub, GHCR, Quay u otro registro OCI v2 y extrae sus capas en un rootfs invitado sin demonio de contenedores.",
+      "fr": "Téléchargez une image publique directement depuis Docker Hub, GHCR, Quay ou un autre registre OCI v2 et extrayez ses couches dans un rootfs invité sans démon de conteneur.",
+      "hi": "कंटेनर डेमन के बिना सीधे Docker Hub, GHCR, Quay या अन्य OCI v2 रजिस्ट्री से सार्वजनिक कंटेनर इमेज डाउनलोड करें और उसकी लेयर्स गेस्ट rootfs में निकालें।",
+      "ja": "コンテナデーモンなしで Docker Hub、GHCR、Quay などの OCI v2 レジストリから公開イメージを直接ダウンロードし、レイヤーをゲスト rootfs に展開します。",
+      "ko": "컨테이너 데몬 없이 Docker Hub, GHCR, Quay 또는 기타 OCI v2 레지스트리에서 공개 이미지를 직접 받아 게스트 rootfs로 레이어를 추출합니다.",
+      "pt": "Baixe uma imagem pública diretamente do Docker Hub, GHCR, Quay ou outro registro OCI v2 e extraia suas camadas para um rootfs convidado sem daemon de contêiner.",
+      "ru": "Загрузите публичный образ контейнера напрямую из Docker Hub, GHCR, Quay или другого реестра OCI v2 и распакуйте его слои в гостевой rootfs без демона контейнеров.",
+      "sr": "Преузмите јавну контејнерску слику директно са Docker Hub, GHCR, Quay или другог OCI v2 регистра и распакујте њене слојеве у гостујући rootfs без контејнерског демона.",
+      "zh": "无需容器守护进程，直接从 Docker Hub、GHCR、Quay 或其他 OCI v2 镜像仓库下载公开镜像并将各层解压为客户机 rootfs。"
+     }
+    },
+    {
+     "name": "app_desktop_oci_ref_hint",
+     "en": "Image reference (e.g. ubuntu:24.04 or ghcr.io/owner/app:tag)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "مرجع الصورة (مثل ubuntu:24.04 أو ghcr.io/owner/app:tag)",
+      "bn": "ইমেজ রেফারেন্স (যেমন ubuntu:24.04 বা ghcr.io/owner/app:tag)",
+      "de": "Image-Referenz (z. B. ubuntu:24.04 oder ghcr.io/owner/app:tag)",
+      "es": "Referencia de imagen (p. ej. ubuntu:24.04 o ghcr.io/owner/app:tag)",
+      "fr": "Référence d\\'image (ex. ubuntu:24.04 ou ghcr.io/owner/app:tag)",
+      "hi": "इमेज संदर्भ (जैसे ubuntu:24.04 या ghcr.io/owner/app:tag)",
+      "ja": "イメージ参照 (例: ubuntu:24.04 または ghcr.io/owner/app:tag)",
+      "ko": "이미지 참조 (예: ubuntu:24.04 또는 ghcr.io/owner/app:tag)",
+      "pt": "Referência da imagem (ex.: ubuntu:24.04 ou ghcr.io/owner/app:tag)",
+      "ru": "Ссылка на образ (например ubuntu:24.04 или ghcr.io/owner/app:tag)",
+      "sr": "Референца слике (нпр. ubuntu:24.04 или ghcr.io/owner/app:tag)",
+      "zh": "镜像引用（例如 ubuntu:24.04 或 ghcr.io/owner/app:tag）"
+     }
+    },
+    {
+     "name": "app_desktop_oci_arch",
+     "en": "Architecture",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "المعمارية",
+      "bn": "আর্কিটেকচার",
+      "de": "Architektur",
+      "es": "Arquitectura",
+      "fr": "Architecture",
+      "hi": "आर्किटेक्चर",
+      "ja": "アーキテクチャ",
+      "ko": "아키텍처",
+      "pt": "Arquitetura",
+      "ru": "Архитектура",
+      "sr": "Архитектура",
+      "zh": "架构"
+     }
+    },
+    {
+     "name": "app_desktop_oci_auto",
+     "en": "Auto",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تلقائي",
+      "bn": "স্বয়ংক্রিয়",
+      "de": "Automatisch",
+      "es": "Automático",
+      "fr": "Auto",
+      "hi": "स्वतः",
+      "ja": "自動",
+      "ko": "자동",
+      "pt": "Automático",
+      "ru": "Авто",
+      "sr": "Аутоматски",
+      "zh": "自动"
+     }
+    },
+    {
+     "name": "app_desktop_oci_confirm",
+     "en": "Pull",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "سحب",
+      "bn": "পুল",
+      "de": "Abrufen",
+      "es": "Descargar",
+      "fr": "Télécharger",
+      "hi": "पुल करें",
+      "ja": "取得",
+      "ko": "가져오기",
+      "pt": "Baixar",
+      "ru": "Скачать",
+      "sr": "Преузми",
+      "zh": "拉取"
+     }
+    },
+    {
+     "name": "app_desktop_oci_subtitle",
+     "en": "OCI · %1$s · %2$d MB",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s",
+      "%2$d"
+     ],
+     "t": {
+      "ar": "OCI · %1$s · %2$d م.ب",
+      "bn": "OCI · %1$s · %2$d MB",
+      "de": "OCI · %1$s · %2$d MB",
+      "es": "OCI · %1$s · %2$d MB",
+      "fr": "OCI · %1$s · %2$d Mo",
+      "hi": "OCI · %1$s · %2$d MB",
+      "ja": "OCI · %1$s · %2$d MB",
+      "ko": "OCI · %1$s · %2$d MB",
+      "pt": "OCI · %1$s · %2$d MB",
+      "ru": "OCI · %1$s · %2$d МБ",
+      "sr": "OCI · %1$s · %2$d MB",
+      "zh": "OCI · %1$s · %2$d MB"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_button",
+     "en": "Browse catalog…",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تصفح الفهرس…",
+      "bn": "ক্যাটালগ ব্রাউজ করুন…",
+      "de": "Katalog durchsuchen…",
+      "es": "Explorar catálogo…",
+      "fr": "Parcourir le catalogue…",
+      "hi": "कैटलॉग ब्राउज़ करें…",
+      "ja": "カタログを参照…",
+      "ko": "카탈로그 찾아보기…",
+      "pt": "Explorar catálogo…",
+      "ru": "Обзор каталога…",
+      "sr": "Прегледај каталог…",
+      "zh": "浏览目录…"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_title",
+     "en": "Guest recipe catalog",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "فهرس وصفات الضيف",
+      "bn": "গেস্ট রেসিপি ক্যাটালগ",
+      "de": "Gast-Rezeptkatalog",
+      "es": "Catálogo de recetas del invitado",
+      "fr": "Catalogue de recettes invitées",
+      "hi": "गेस्ट रेसिपी कैटलॉग",
+      "ja": "ゲストレシピカタログ",
+      "ko": "게스트 레시피 카탈로그",
+      "pt": "Catálogo de receitas do convidado",
+      "ru": "Каталог гостевых рецептов",
+      "sr": "Каталог гостујућих рецепата",
+      "zh": "访客配方目录"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_description",
+     "en": "Browse app window and service recipes from the catalog URL. Inspect generated guest shell scripts before adding.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تصفح وصفات نوافذ التطبيقات والخدمات من رابط الفهرس. راجع أوامر الصدفة المولدة قبل الإضافة.",
+      "bn": "ক্যাটালগ URL থেকে অ্যাপ উইন্ডো ও সার্ভিস রেসিপি ব্রাউজ করুন। যোগ করার আগে তৈরিকৃত গেস্ট শেল স্ক্রিপ্ট দেখুন।",
+      "de": "App-Fenster- und Dienstrezepte über die Katalog-URL durchsuchen. Generierte Shell-Skripte vor dem Hinzufügen prüfen.",
+      "es": "Explora recetas de ventanas de aplicaciones y servicios desde la URL del catálogo. Revisa los scripts generados antes de añadirlos.",
+      "fr": "Parcourez les recettes de fenêtres applicatives et de services depuis l\\'URL du catalogue. Inspectez les scripts shell générés avant l\\'ajout.",
+      "hi": "कैटलॉग URL से ऐप विंडो और सर्विस रेसिपी ब्राउज़ करें। जोड़ने से पहले जनरेट की गई शेल स्क्रिप्ट जांचें।",
+      "ja": "カタログ URL からアプリウィンドウやサービスのレシピを参照します。追加前に生成されたシェルスクリプトを確認できます。",
+      "ko": "카탈로그 URL에서 앱 창 및 서비스 레시피를 찾아봅니다. 추가하기 전에 생성된 게스트 셸 스크립트를 확인하세요.",
+      "pt": "Explore receitas de janelas de aplicativos e serviços pelo URL do catálogo. Inspecione os scripts shell gerados antes de adicionar.",
+      "ru": "Просматривайте рецепты окон приложений и служб по URL каталога. Проверяйте сгенерированные shell-скрипты перед добавлением.",
+      "sr": "Прегледајте рецепте прозора апликација и сервиса са URL адресе каталога. Проверите генерисане shell скрипте пре додавања.",
+      "zh": "从目录 URL 浏览应用窗口和服务配方。添加前可先检查生成的访客 Shell 脚本。"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_url_label",
+     "en": "Catalog HTTPS URL",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "رابط HTTPS للفهرس",
+      "bn": "ক্যাটালগ HTTPS URL",
+      "de": "Katalog-HTTPS-URL",
+      "es": "URL HTTPS del catálogo",
+      "fr": "URL HTTPS du catalogue",
+      "hi": "कैटलॉग HTTPS URL",
+      "ja": "カタログ HTTPS URL",
+      "ko": "카탈로그 HTTPS URL",
+      "pt": "URL HTTPS do catálogo",
+      "ru": "HTTPS URL каталога",
+      "sr": "HTTPS URL каталога",
+      "zh": "目录 HTTPS URL"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_reload",
+     "en": "Load",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تحميل",
+      "bn": "লোড",
+      "de": "Laden",
+      "es": "Cargar",
+      "fr": "Charger",
+      "hi": "लोड करें",
+      "ja": "読み込み",
+      "ko": "불러오기",
+      "pt": "Carregar",
+      "ru": "Загрузить",
+      "sr": "Учитај",
+      "zh": "加载"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_reset_url",
+     "en": "Reset URL",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "إعادة تعيين الرابط",
+      "bn": "URL রিসেট করুন",
+      "de": "URL zurücksetzen",
+      "es": "Restablecer URL",
+      "fr": "Réinitialiser l\\'URL",
+      "hi": "URL रीसेट करें",
+      "ja": "URL をリセット",
+      "ko": "URL 초기화",
+      "pt": "Redefinir URL",
+      "ru": "Сбросить URL",
+      "sr": "Ресетуј URL",
+      "zh": "重置 URL"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_search_label",
+     "en": "Filter recipes",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تصفية الوصفات",
+      "bn": "রেসিপি ফিল্টার করুন",
+      "de": "Rezepte filtern",
+      "es": "Filtrar recetas",
+      "fr": "Filtrer les recettes",
+      "hi": "रेसिपी फ़िल्टर करें",
+      "ja": "レシピを絞り込む",
+      "ko": "레시피 필터",
+      "pt": "Filtrar receitas",
+      "ru": "Фильтр рецептов",
+      "sr": "Филтрирај рецепте",
+      "zh": "筛选配方"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_compatible_only",
+     "en": "Compatible with active distro",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "متوافق مع التوزيعة النشطة",
+      "bn": "সক্রিয় ডিস্ট্রোর সাথে সামঞ্জস্যপূর্ণ",
+      "de": "Kompatibel mit aktiver Distro",
+      "es": "Compatible con la distro activa",
+      "fr": "Compatible avec la distribution active",
+      "hi": "सक्रिय डिस्ट्रो के अनुकूल",
+      "ja": "有効なディストロと互換",
+      "ko": "활성 배포판과 호환",
+      "pt": "Compatível com a distro ativa",
+      "ru": "Совместимые с активным дистрибутивом",
+      "sr": "Компатибилно са активном дистрибуцијом",
+      "zh": "与当前发行版兼容"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_inspect_script",
+     "en": "Script",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "السكربت",
+      "bn": "স্ক্রিপ্ট",
+      "de": "Skript",
+      "es": "Script",
+      "fr": "Script",
+      "hi": "स्क्रिप्ट",
+      "ja": "スクリプト",
+      "ko": "스크립트",
+      "pt": "Script",
+      "ru": "Скрипт",
+      "sr": "Скрипта",
+      "zh": "脚本"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_already_added",
+     "en": "Added",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "مضاف",
+      "bn": "যোগ করা হয়েছে",
+      "de": "Hinzugefügt",
+      "es": "Añadida",
+      "fr": "Ajoutée",
+      "hi": "जोड़ा गया",
+      "ja": "追加済み",
+      "ko": "추가됨",
+      "pt": "Adicionada",
+      "ru": "Добавлено",
+      "sr": "Додато",
+      "zh": "已添加"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_empty",
+     "en": "No matching recipes in this catalog.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "لا توجد وصفات مطابقة في هذا الفهرس.",
+      "bn": "এই ক্যাটালগে কোনো মিল থাকা রেসিপি নেই।",
+      "de": "Keine passenden Rezepte in diesem Katalog.",
+      "es": "No hay recetas coincidentes en este catálogo.",
+      "fr": "Aucune recette correspondante dans ce catalogue.",
+      "hi": "इस कैटलॉग में कोई मेल खाती रेसिपी नहीं है।",
+      "ja": "一致するレシピがこのカタログにありません。",
+      "ko": "이 카탈로그에 일치하는 레시피가 없습니다.",
+      "pt": "Nenhuma receita correspondente neste catálogo.",
+      "ru": "В этом каталоге нет подходящих рецептов.",
+      "sr": "Нема одговарајућих рецепата у овом каталогу.",
+      "zh": "此目录中没有匹配的配方。"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_add_selected",
+     "en": "Add selected (%1$d)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "إضافة المحدد (%1$d)",
+      "bn": "নির্বাচিত যোগ করুন (%1$d)",
+      "de": "Auswahl hinzufügen (%1$d)",
+      "es": "Añadir seleccionadas (%1$d)",
+      "fr": "Ajouter la sélection (%1$d)",
+      "hi": "चयनित जोड़ें (%1$d)",
+      "ja": "選択項目を追加 (%1$d)",
+      "ko": "선택 항목 추가 (%1$d)",
+      "pt": "Adicionar selecionadas (%1$d)",
+      "ru": "Добавить выбранные (%1$d)",
+      "sr": "Додај изабране (%1$d)",
+      "zh": "添加所选 (%1$d)"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_packs_heading",
+     "en": "App windows (%1$d)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "نوافذ التطبيقات (%1$d)",
+      "bn": "অ্যাপ উইন্ডো (%1$d)",
+      "de": "App-Fenster (%1$d)",
+      "es": "Ventanas de aplicaciones (%1$d)",
+      "fr": "Fenêtres applicatives (%1$d)",
+      "hi": "ऐप विंडो (%1$d)",
+      "ja": "アプリウィンドウ (%1$d)",
+      "ko": "앱 창 (%1$d)",
+      "pt": "Janelas de aplicativos (%1$d)",
+      "ru": "Окна приложений (%1$d)",
+      "sr": "Прозори апликација (%1$d)",
+      "zh": "应用窗口 (%1$d)"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_services_heading",
+     "en": "Guest services (%1$d)",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "خدمات الضيف (%1$d)",
+      "bn": "গেস্ট সার্ভিস (%1$d)",
+      "de": "Gastdienste (%1$d)",
+      "es": "Servicios del invitado (%1$d)",
+      "fr": "Services invités (%1$d)",
+      "hi": "गेस्ट सेवाएं (%1$d)",
+      "ja": "ゲストサービス (%1$d)",
+      "ko": "게스트 서비스 (%1$d)",
+      "pt": "Serviços do convidado (%1$d)",
+      "ru": "Гостевые службы (%1$d)",
+      "sr": "Гостујући сервиси (%1$d)",
+      "zh": "访客服务 (%1$d)"
+     }
+    },
+    {
+     "name": "app_recipe_catalog_back",
+     "en": "Back",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "رجوع",
+      "bn": "পিছনে",
+      "de": "Zurück",
+      "es": "Atrás",
+      "fr": "Retour",
+      "hi": "वापस",
+      "ja": "戻る",
+      "ko": "뒤로",
+      "pt": "Voltar",
+      "ru": "Назад",
+      "sr": "Назад",
+      "zh": "返回"
+     }
+    },
+    {
+     "name": "app_item_pin",
+     "en": "Pin to top",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "تثبيت في الأعلى",
+      "bn": "উপরে পিন করুন",
+      "de": "Oben anheften",
+      "es": "Fijar arriba",
+      "fr": "Épingler en haut",
+      "hi": "शीर्ष पर पिन करें",
+      "ja": "上部に固定",
+      "ko": "상단에 고정",
+      "pt": "Fixar no topo",
+      "ru": "Закрепить наверху",
+      "sr": "Прикачи на врх",
+      "zh": "置顶"
+     }
+    },
+    {
+     "name": "app_item_unpin",
+     "en": "Unpin",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "إلغاء التثبيت",
+      "bn": "আনপিন করুন",
+      "de": "Loslösen",
+      "es": "Desfijar",
+      "fr": "Désépingler",
+      "hi": "अनपिन करें",
+      "ja": "固定を解除",
+      "ko": "고정 해제",
+      "pt": "Desafixar",
+      "ru": "Открепить",
+      "sr": "Откачи",
+      "zh": "取消置顶"
+     }
+    },
+    {
+     "name": "app_item_lock",
+     "en": "Lock against deletion",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "قفل ضد الحذف",
+      "bn": "মুছে ফেলা থেকে লক করুন",
+      "de": "Löschschutz aktivieren",
+      "es": "Bloquear contra borrado",
+      "fr": "Verrouiller contre la suppression",
+      "hi": "हटाने से लॉक करें",
+      "ja": "誤削除防止ロック",
+      "ko": "삭제 잠금",
+      "pt": "Bloquear contra exclusão",
+      "ru": "Защита от удаления",
+      "sr": "Закључај од брисања",
+      "zh": "防删锁定"
+     }
+    },
+    {
+     "name": "app_item_unlock",
+     "en": "Unlock",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "إلغاء القفل",
+      "bn": "আনলক করুন",
+      "de": "Entsperren",
+      "es": "Desbloquear",
+      "fr": "Déverrouiller",
+      "hi": "अनलॉक करें",
+      "ja": "ロック解除",
+      "ko": "잠금 해제",
+      "pt": "Desbloquear",
+      "ru": "Разблокировать",
+      "sr": "Откључај",
+      "zh": "解除锁定"
+     }
+    },
+    {
+     "name": "app_item_pinned_cd",
+     "en": "Pinned",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "مثبت",
+      "bn": "পিন করা",
+      "de": "Angeheftet",
+      "es": "Fijado",
+      "fr": "Épinglé",
+      "hi": "पिन किया गया",
+      "ja": "固定済み",
+      "ko": "고정됨",
+      "pt": "Fixado",
+      "ru": "Закреплено",
+      "sr": "Прикачено",
+      "zh": "已置顶"
+     }
+    },
+    {
+     "name": "app_item_locked_cd",
+     "en": "Locked",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "مقفل",
+      "bn": "লক করা",
+      "de": "Gesperrt",
+      "es": "Bloqueado",
+      "fr": "Verrouillé",
+      "hi": "लॉक किया गया",
+      "ja": "ロック済み",
+      "ko": "잠김",
+      "pt": "Bloqueado",
+      "ru": "Заблокировано",
+      "sr": "Закључано",
+      "zh": "已锁定"
+     }
+    },
+    {
+     "name": "app_item_auth_unlock_title",
+     "en": "Unlock item",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "إلغاء قفل العنصر",
+      "bn": "আইটেম আনলক করুন",
+      "de": "Eintrag entsperren",
+      "es": "Desbloquear elemento",
+      "fr": "Déverrouiller l\\'élément",
+      "hi": "आइटम अनलॉक करें",
+      "ja": "ロックを解除",
+      "ko": "잠금 해제",
+      "pt": "Desbloquear item",
+      "ru": "Разблокировать элемент",
+      "sr": "Откључај ставку",
+      "zh": "解除防删锁定"
+     }
+    },
+    {
+     "name": "app_item_auth_delete_title",
+     "en": "Delete locked item",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "حذف العنصر المقفل",
+      "bn": "লক করা আইটেম মুছুন",
+      "de": "Gesperrten Eintrag löschen",
+      "es": "Eliminar elemento bloqueado",
+      "fr": "Supprimer l\\'élément verrouillé",
+      "hi": "लॉक किया गया आइटम हटाएं",
+      "ja": "ロックされた項目を削除",
+      "ko": "잠긴 항목 삭제",
+      "pt": "Excluir item bloqueado",
+      "ru": "Удалить заблокированный элемент",
+      "sr": "Обриши закључану ставку",
+      "zh": "删除已锁定项"
+     }
+    },
+    {
+     "name": "app_item_auth_subtitle",
+     "en": "Authenticate to modify %1$s",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "يرجى المصادقة لتعديل %1$s",
+      "bn": "%1$s পরিবর্তন করতে প্রমাণীকরণ করুন",
+      "de": "Authentifizieren, um %1$s zu ändern",
+      "es": "Autentícate para modificar %1$s",
+      "fr": "Authentifiez-vous pour modifier %1$s",
+      "hi": "%1$s को बदलने के लिए प्रमाणित करें",
+      "ja": "%1$s を変更するには認証してください",
+      "ko": "%1$s 항목을 변경하려면 인증하세요",
+      "pt": "Autentique-se para modificar %1$s",
+      "ru": "Подтвердите личность для изменения %1$s",
+      "sr": "Потврдите идентитет да измените %1$s",
+      "zh": "请验证身份以操作 %1$s"
+     }
+    },
+    {
+     "name": "app_system_vm_delete_confirm_title",
+     "en": "Delete %1$s?",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "حذف %1$s؟",
+      "bn": "%1$s মুছে ফেলবেন?",
+      "de": "%1$s löschen?",
+      "es": "¿Eliminar %1$s?",
+      "fr": "Supprimer %1$s ?",
+      "hi": "%1$s हटाएं?",
+      "ja": "%1$s を削除しますか？",
+      "ko": "%1$s 항목을 삭제하시겠습니까?",
+      "pt": "Excluir %1$s?",
+      "ru": "Удалить %1$s?",
+      "sr": "Обрисати %1$s?",
+      "zh": "删除 %1$s？"
+     }
+    },
+    {
+     "name": "app_system_vm_delete_confirm_body",
+     "en": "This permanently removes the virtual machine disk image from device storage.",
+     "comment": "Forwarded SSH agent: ask before each signature",
+     "args": [],
+     "t": {
+      "ar": "سيؤدي هذا إلى إزالة صورة قرص الجهاز الافتراضي نهائيًا من تخزين الجهاز.",
+      "bn": "এটি ডিভাইস স্টোরেজ থেকে ভার্চুয়াল মেশিন ডিস্ক ইমেজ স্থায়ীভাবে মুছে ফেলবে।",
+      "de": "Dadurch wird das Festplattenabbild der virtuellen Maschine dauerhaft vom Gerätespeicher entfernt.",
+      "es": "Esto elimina permanentemente la imagen de disco de la máquina virtual del almacenamiento del dispositivo.",
+      "fr": "Cela supprime définitivement l\\'image disque de la machine virtuelle du stockage de l\\'appareil.",
+      "hi": "यह डिवाइस स्टोरेज से वर्चुअल मशीन डिस्क इमेज को स्थायी रूप से हटा देता है।",
+      "ja": "仮想マシンのディスクイメージを端末ストレージから完全に削除します。",
+      "ko": "가상 머신 디스크 이미지를 기기 저장소에서 영구적으로 삭제합니다.",
+      "pt": "Isso remove permanentemente a imagem de disco da máquina virtual do armazenamento do dispositivo.",
+      "ru": "Образ диска виртуальной машины будет безвозвратно удалён из памяти устройства.",
+      "sr": "Овим се трајно уклања слика диска виртуелне машине са уређаја.",
+      "zh": "将从设备存储中永久删除该虚拟机磁盘镜像。"
+     }
     }
    ]
   },
@@ -9780,6 +11102,433 @@
       "ru": "Этот ключ не содержит учётные данные, запрошенные сервером. Предъявите запрошенный ключ и коснитесь его.",
       "sr": "Тај кључ не садржи приступне податке које је тражио сервер. Представите тражени кључ и додирните га.",
       "zh": "该密钥未持有服务器请求的凭据。请出示所需的密钥并触摸它。"
+     }
+    }
+   ]
+  },
+  {
+   "module": "feature/archive",
+   "path": "feature/archive/src/main/res/values/strings.xml",
+   "strings": [
+    {
+     "name": "common_close",
+     "en": "Close",
+     "comment": "Common",
+     "args": [],
+     "t": {
+      "ar": "إغلاق",
+      "bn": "বন্ধ",
+      "de": "Schließen",
+      "es": "Cerrar",
+      "fr": "Fermer",
+      "hi": "बंद करें",
+      "ja": "閉じる",
+      "ko": "닫기",
+      "pt": "Fechar",
+      "ru": "Закрыть",
+      "sr": "Затвори",
+      "zh": "关闭"
+     }
+    },
+    {
+     "name": "archive_extract",
+     "en": "Extract",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "استخراج",
+      "bn": "নিষ্কাশন",
+      "de": "Entpacken",
+      "es": "Extraer",
+      "fr": "Extraire",
+      "hi": "निकालें",
+      "ja": "展開",
+      "ko": "압축 풀기",
+      "pt": "Extrair",
+      "ru": "Распаковать",
+      "sr": "Распакуј",
+      "zh": "解压"
+     }
+    },
+    {
+     "name": "archive_extracting",
+     "en": "Extracting…",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "جارٍ الاستخراج…",
+      "bn": "নিষ্কাশিত হচ্ছে…",
+      "de": "Wird entpackt…",
+      "es": "Extrayendo…",
+      "fr": "Extraction…",
+      "hi": "निकाला जा रहा है…",
+      "ja": "展開中…",
+      "ko": "압축 푸는 중…",
+      "pt": "Extraindo…",
+      "ru": "Извлечение…",
+      "sr": "Распакување…",
+      "zh": "正在解压…"
+     }
+    },
+    {
+     "name": "archive_extract_to",
+     "en": "Extract to",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "الاستخراج إلى",
+      "bn": "নিষ্কাশনের স্থান",
+      "de": "Entpacken nach",
+      "es": "Extraer a",
+      "fr": "Extraire vers",
+      "hi": "यहाँ निकालें",
+      "ja": "展開先",
+      "ko": "압축 풀 위치",
+      "pt": "Extrair para",
+      "ru": "Распаковать в",
+      "sr": "Распакуј у",
+      "zh": "解压到"
+     }
+    },
+    {
+     "name": "archive_encoding_label",
+     "en": "Name encoding",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "ترميز الأسماء",
+      "bn": "নাম এনকোডিং",
+      "de": "Namenscodierung",
+      "es": "Codificación de nombres",
+      "fr": "Encodage des noms",
+      "hi": "नाम एन्कोडिंग",
+      "ja": "名前エンコーディング",
+      "ko": "파일 이름 인코딩",
+      "pt": "Codificação de nomes",
+      "ru": "Кодировка имён",
+      "sr": "Кодирање имена",
+      "zh": "文件名编码"
+     }
+    },
+    {
+     "name": "archive_password_label",
+     "en": "Password",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "كلمة المرور",
+      "bn": "পাসওয়ার্ড",
+      "de": "Passwort",
+      "es": "Contraseña",
+      "fr": "Mot de passe",
+      "hi": "पासवर्ड",
+      "ja": "パスワード",
+      "ko": "비밀번호",
+      "pt": "Senha",
+      "ru": "Пароль",
+      "sr": "Лозинка",
+      "zh": "密码"
+     }
+    },
+    {
+     "name": "archive_encrypted_badge",
+     "en": "Encrypted",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "مشفّر",
+      "bn": "এনক্রিপ্টেড",
+      "de": "Verschlüsselt",
+      "es": "Cifrado",
+      "fr": "Chiffré",
+      "hi": "एन्क्रिप्टेड",
+      "ja": "暗号化",
+      "ko": "암호화됨",
+      "pt": "Criptografado",
+      "ru": "Зашифровано",
+      "sr": "Шифровано",
+      "zh": "已加密"
+     }
+    },
+    {
+     "name": "archive_loading_entries",
+     "en": "Loading entries…",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "جارٍ تحميل الإدخالات…",
+      "bn": "এন্ট্রি লোড হচ্ছে…",
+      "de": "Einträge werden geladen…",
+      "es": "Cargando entradas…",
+      "fr": "Chargement des entrées…",
+      "hi": "प्रविष्टियाँ लोड हो रही हैं…",
+      "ja": "エントリを読み込み中…",
+      "ko": "항목을 불러오는 중…",
+      "pt": "Carregando entradas…",
+      "ru": "Загрузка списка файлов…",
+      "sr": "Учитавање ставки…",
+      "zh": "正在加载条目…"
+     }
+    },
+    {
+     "name": "archive_list_failed",
+     "en": "Could not list the archive: %1$s",
+     "comment": "#959 archive extraction",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "تعذر سرد إدخالات الأرشيف: %1$s",
+      "bn": "আর্কাইভের এন্ট্রি তালিকাভুক্ত করা যায়নি: %1$s",
+      "de": "Archiv konnte nicht gelistet werden: %1$s",
+      "es": "No se pudo listar el archivo: %1$s",
+      "fr": "Impossible de lister le contenu de l’archive : %1$s",
+      "hi": "संग्रह की प्रविष्टियाँ सूचीबद्ध नहीं की जा सकीं: %1$s",
+      "ja": "アーカイブの一覧を取得できませんでした: %1$s",
+      "ko": "아카이브 항목을 나열할 수 없습니다: %1$s",
+      "pt": "Não foi possível listar o arquivo: %1$s",
+      "ru": "Не удалось получить список архива: %1$s",
+      "sr": "Није могуће приказати садржај архиве: %1$s",
+      "zh": "无法列出压缩包内容：%1$s"
+     }
+    },
+    {
+     "name": "archive_empty",
+     "en": "No entries in this archive.",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "لا توجد إدخالات في هذا الأرشيف.",
+      "bn": "এই আর্কাইভে কোনো এন্ট্রি নেই।",
+      "de": "Dieses Archiv enthält keine Einträge.",
+      "es": "El archivo no contiene entradas.",
+      "fr": "Cette archive ne contient aucune entrée.",
+      "hi": "इस संग्रह में कोई प्रविष्टि नहीं है।",
+      "ja": "アーカイブにエントリはありません。",
+      "ko": "아카이브에 항목이 없습니다.",
+      "pt": "Este arquivo não contém entradas.",
+      "ru": "В архиве нет файлов.",
+      "sr": "Архива не садржи ставке.",
+      "zh": "该压缩包没有条目。"
+     }
+    },
+    {
+     "name": "archive_extracted_to",
+     "en": "Extracted to %1$s",
+     "comment": "#959 archive extraction",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "تم الاستخراج إلى %1$s",
+      "bn": "%1$s-এ নিষ্কাশিত হয়েছে",
+      "de": "Entpackt nach %1$s",
+      "es": "Extraído a %1$s",
+      "fr": "Extrait vers %1$s",
+      "hi": "%1$s में निकाला गया",
+      "ja": "%1$s に展開しました",
+      "ko": "%1$s(으)로 압축 풀었습니다",
+      "pt": "Extraído para %1$s",
+      "ru": "Распаковано в %1$s",
+      "sr": "Распаковано у %1$s",
+      "zh": "已解压到 %1$s"
+     }
+    },
+    {
+     "name": "archive_open",
+     "en": "Open",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "فتح",
+      "bn": "খুলুন",
+      "de": "Öffnen",
+      "es": "Abrir",
+      "fr": "Ouvrir",
+      "hi": "खोलें",
+      "ja": "開く",
+      "ko": "열기",
+      "pt": "Abrir",
+      "ru": "Открыть",
+      "sr": "Отвори",
+      "zh": "打开"
+     }
+    },
+    {
+     "name": "archive_failed_title",
+     "en": "Extraction failed",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "فشل الاستخراج",
+      "bn": "নিষ্কাশন ব্যর্থ হয়েছে",
+      "de": "Entpacken fehlgeschlagen",
+      "es": "Error al extraer",
+      "fr": "Échec de l’extraction",
+      "hi": "निकालना विफल रहा",
+      "ja": "展開に失敗しました",
+      "ko": "압축 풀기 실패",
+      "pt": "Falha ao extrair",
+      "ru": "Не удалось извлечь",
+      "sr": "Распакивање није успело",
+      "zh": "解压失败"
+     }
+    },
+    {
+     "name": "archive_block_zip_crypto",
+     "en": "Legacy ZipCrypto encryption is not supported natively. Install the guest archive tools in a Linux distro to extract this archive.",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "تشفير ZipCrypto القديم غير مدعوم أصليًا. ثبّت أدوات الأرشفة للضيف في توزيعة Linux لاستخراج هذا الأرشيف.",
+      "bn": "পুরনো ZipCrypto এনক্রিপশন নেটিভভাবে সমর্থিত নয়। এই আর্কাইভ নিষ্কাশন করতে একটি Linux ডিস্ট্রোতে গেস্ট আর্কাইভ টুল ইনস্টল করুন।",
+      "de": "Legacy-ZipCrypto-Verschlüsselung wird nicht nativ unterstützt. Installiere die Gast-Archiv-Tools in einer Linux-Distribution, um dieses Archiv zu entpacken.",
+      "es": "El cifrado heredado ZipCrypto no se admite de forma nativa. Instala las herramientas de archivo de invitado en una distribución Linux para extraer este archivo.",
+      "fr": "Le chiffrement hérité ZipCrypto n’est pas pris en charge nativement. Installez les outils d’archive invités dans une distribution Linux pour extraire cette archive.",
+      "hi": "पुरानी ZipCrypto एन्क्रिप्शन नेटिव रूप से समर्थित नहीं है। इस संग्रह को निकालने के लिए किसी Linux डिस्ट्रो में गेस्ट आर्काइव टूल्स इंस्टॉल करें।",
+      "ja": "旧式の ZipCrypto 暗号化はネイティブではサポートされていません。Linux ディストリビューションにゲストアーカイブツールをインストールして展開してください。",
+      "ko": "레거시 ZipCrypto 암호화는 네이티브에서 지원되지 않습니다. Linux 배포판에 게스트 아카이브 도구를 설치한 후 압축을 풀으세요.",
+      "pt": "A criptografia legada ZipCrypto não é compatível nativamente. Instale as ferramentas de arquivo convidado em uma distribuição Linux para extrair este arquivo.",
+      "ru": "Устаревшее шифрование ZipCrypto не поддерживается нативно. Установите гостевые инструменты архивации в дистрибутиве Linux, чтобы извлечь этот архив.",
+      "sr": "Застарело ZipCrypto шифровање није подржано нативно. Инсталирајте гостујуће алатке за архивирање у Линукс дистрибуцији да бисте распаковали архиву.",
+      "zh": "旧式 ZipCrypto 加密不受原生支持。请在 Linux 发行版中安装客机归档工具后再解压此压缩包。"
+     }
+    },
+    {
+     "name": "archive_block_seven_zip_header",
+     "en": "This 7z archive has an encrypted header, which is not supported natively. Install the guest archive tools in a Linux distro to extract it.",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "يحتوي هذا الأرشيف 7z على رأس مشفّر، وهو غير مدعوم أصليًا. ثبّت أدوات الأرشفة للضيف في توزيعة Linux لاستخراج هذا الأرشيف.",
+      "bn": "এই 7z আর্কাইভের হেডার এনক্রিপ্টেড, যা নেটিভভাবে সমর্থিত নয়। এটি নিষ্কাশন করতে একটি Linux ডিস্ট্রোতে গেস্ট আর্কাইভ টুল ইনস্টল করুন।",
+      "de": "Dieses 7z-Archiv hat einen verschlüsselten Header, was nicht nativ unterstützt wird. Installiere die Gast-Archiv-Tools in einer Linux-Distribution, um es zu entpacken.",
+      "es": "Este archivo 7z tiene una cabecera cifrada, que no se admite de forma nativa. Instala las herramientas de archivo de invitado en una distribución Linux para extraerlo.",
+      "fr": "Cette archive 7z possède un en-tête chiffré, ce qui n’est pas pris en charge nativement. Installez les outils d’archive invités dans une distribution Linux pour l’extraire.",
+      "hi": "इस 7z संग्रह का हेडर एन्क्रिप्टेड है, जो नेटिव रूप से समर्थित नहीं है। इसे निकालने के लिए किसी Linux डिस्ट्रो में गेस्ट आर्काइव टूल्स इंस्टॉल करें।",
+      "ja": "この 7z アーカイブのヘッダーは暗号化されており、ネイティブではサポートされていません。Linux ディストリビューションにゲストアーカイブツールをインストールして展開してください。",
+      "ko": "이 7z 아카이브의 헤더가 암호화되어 네이티브에서 지원되지 않습니다. Linux 배포판에 게스트 아카이브 도구를 설치한 후 압축을 풀으세요.",
+      "pt": "Este arquivo 7z tem um cabeçalho criptografado, o que não é compatível nativamente. Instale as ferramentas de arquivo convidado em uma distribuição Linux para extraí-lo.",
+      "ru": "У этого 7z-архива зашифрованный заголовок, который не поддерживается нативно. Установите гостевые инструменты архивации в дистрибутиве Linux, чтобы извлечь его.",
+      "sr": "Овај 7z архив има шифровано заглавље, што није подржано нативно. Инсталирајте гостујуће алатке за архивирање у Линукс дистрибуцији да бисте распаковали архиву.",
+      "zh": "此 7z 压缩包的头部已加密，不受原生支持。请在 Linux 发行版中安装客机归档工具后再解压。"
+     }
+    },
+    {
+     "name": "archive_block_rar",
+     "en": "RAR archives require the guest archive tools. Install them in a Linux distro to extract this archive.",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "تحتاج أرشيفات RAR إلى أدوات الأرشفة للضيف. ثبّتها في توزيعة Linux لاستخراج هذا الأرشيف.",
+      "bn": "RAR আর্কাইভের জন্য গেস্ট আর্কাইভ টুল প্রয়োজন। এটি নিষ্কাশন করতে একটি Linux ডিস্ট্রোতে সেটি ইনস্টল করুন।",
+      "de": "RAR-Archive benötigen die Gast-Archiv-Tools. Installiere sie in einer Linux-Distribution, um dieses Archiv zu entpacken.",
+      "es": "Los archivos RAR requieren las herramientas de archivo de invitado. Instálalas en una distribución Linux para extraer este archivo.",
+      "fr": "Les archives RAR nécessitent les outils d’archive invités. Installez-les dans une distribution Linux pour extraire cette archive.",
+      "hi": "RAR संग्रहों को गेस्ट आर्काइव टूल्स की आवश्यकता है। इसे निकालने के लिए किसी Linux डिस्ट्रो में इंस्टॉल करें।",
+      "ja": "RAR アーカイブにはゲストアーカイブツールが必要です。Linux ディストリビューションにインストールして展開してください。",
+      "ko": "RAR 아카이브에는 게스트 아카이브 도구가 필요합니다. Linux 배포판에 설치한 후 압축을 풀으세요.",
+      "pt": "Arquivos RAR exigem as ferramentas de arquivo convidado. Instale-as em uma distribuição Linux para extrair este arquivo.",
+      "ru": "Архивы RAR требуют гостевые инструменты архивации. Установите их в дистрибутиве Linux, чтобы извлечь этот архив.",
+      "sr": "RAR архиви захтевају гостујуће алатке за архивирање. Инсталирајте их у Линукс дистрибуцији да бисте распаковали архиву.",
+      "zh": "RAR 压缩包需要客机归档工具。请在 Linux 发行版中安装后再解压此压缩包。"
+     }
+    },
+    {
+     "name": "archive_block_tools_unsupported",
+     "en": "This archive cannot be extracted on this device: the guest archive tools are not available for this distro, or storage sharing with the guest is off.",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "لا يمكن استخراج هذا الأرشيف على هذا الجهاز: أدوات الأرشفة للضيف غير متاحة لهذه التوزيعة، أو أن مشاركة التخزين مع الضيف معطّلة.",
+      "bn": "এই আর্কাইভটি এই ডিভাইসে নিষ্কাশন করা যাবে না: এই ডিস্ট্রোর জন্য গেস্ট আর্কাইভ টুল পাওয়া যাচ্ছে না, অথবা গেস্টের সাথে স্টোরেজ শেয়ারিং বন্ধ আছে।",
+      "de": "Dieses Archiv kann auf diesem Gerät nicht entpackt werden: Die Gast-Archiv-Tools sind für diese Distribution nicht verfügbar oder die Speicherfreigabe mit dem Gast ist deaktiviert.",
+      "es": "Este archivo no se puede extraer en este dispositivo: las herramientas de archivo de invitado no están disponibles para esta distribución, o el almacenamiento compartido con el invitado está desactivado.",
+      "fr": "Cette archive ne peut pas être extraite sur cet appareil : les outils d’archive invités ne sont pas disponibles pour cette distribution, ou le partage de stockage avec l’invité est désactivé.",
+      "hi": "इस संग्रह को इस डिवाइस पर नहीं निकाला जा सकता: इस डिस्ट्रो के लिए गेस्ट आर्काइव टूल्स उपलब्ध नहीं हैं, या गेस्ट के साथ स्टोरेज शेयरिंग बंद है।",
+      "ja": "このアーカイブはこのデバイスでは展開できません：このディストリビューションでゲストアーカイブツールが利用できないか、ゲストとのストレージ共有が無効です。",
+      "ko": "이 아카이브는 이 기기에서 압축을 풀 수 없습니다: 이 배포판에서 게스트 아카이브 도구를 사용할 수 없거나 게스트와 저장소 공유가 꺼져 있습니다.",
+      "pt": "Este arquivo não pode ser extraído neste dispositivo: as ferramentas de arquivo convidado não estão disponíveis para esta distribuição, ou o compartilhamento de armazenamento com o convidado está desativado.",
+      "ru": "Этот архив нельзя извлечь на этом устройстве: гостевые инструменты архивации недоступны для этого дистрибутива или отключён общий доступ к хранилищу для гостя.",
+      "zh": "此压缩包无法在此设备上解压：此发行版不提供客机归档工具，或与客机的存储共享已关闭。"
+     }
+    },
+    {
+     "name": "archive_guest_only",
+     "en": "This archive can only be extracted with the guest archive tools.",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "لا يمكن استخراج هذا الأرشيف إلا بأدوات الأرشفة للضيف.",
+      "bn": "এই আর্কাইভটি কেবল গেস্ট আর্কাইভ টুল দিয়েই নিষ্কাশন করা যাবে।",
+      "de": "Dieses Archiv kann nur mit den Gast-Archiv-Tools entpackt werden.",
+      "es": "Este archivo solo se puede extraer con las herramientas de archivo de invitado.",
+      "fr": "Cette archive ne peut être extraite qu’avec les outils d’archive invités.",
+      "hi": "इस संग्रह को केवल गेस्ट आर्काइव टूल्स से ही निकाला जा सकता है।",
+      "ja": "このアーカイブはゲストアーカイブツールでのみ展開できます。",
+      "ko": "이 아카이브는 게스트 아카이브 도구로만 압축을 풀 수 있습니다.",
+      "pt": "Este arquivo só pode ser extraído com as ferramentas de arquivo convidado.",
+      "ru": "Этот архив можно извлечь только гостевыми инструментами архивации.",
+      "zh": "此压缩包只能使用客机归档工具解压。"
+     }
+    },
+    {
+     "name": "archive_install_tools",
+     "en": "Install guest tools",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "تثبيت أدوات الضيف",
+      "bn": "গেস্ট টুল ইনস্টল করুন",
+      "de": "Gast-Tools installieren",
+      "es": "Instalar herramientas de invitado",
+      "fr": "Installer les outils invités",
+      "hi": "गेस्ट टूल्स इंस्टॉल करें",
+      "ja": "ゲストツールをインストール",
+      "ko": "게스트 도구 설치",
+      "pt": "Instalar ferramentas convidadas",
+      "ru": "Установить гостевые инструменты",
+      "zh": "安装客机工具"
+     }
+    },
+    {
+     "name": "archive_installing_tools",
+     "en": "Installing the guest archive tools…",
+     "comment": "#959 archive extraction",
+     "args": [],
+     "t": {
+      "ar": "جارٍ تثبيت أدوات الأرشفة للضيف…",
+      "bn": "গেস্ট আর্কাইভ টুল ইনস্টল হচ্ছে…",
+      "de": "Die Gast-Archiv-Tools werden installiert…",
+      "es": "Instalando las herramientas de archivo de invitado…",
+      "fr": "Installation des outils d’archive invités…",
+      "hi": "गेस्ट आर्काइव टूल्स इंस्टॉल हो रहे हैं…",
+      "ja": "ゲストアーカイブツールをインストール中…",
+      "ko": "게스트 아카이브 도구 설치 중…",
+      "pt": "Instalando as ferramentas de arquivo convidado…",
+      "ru": "Установка гостевых инструментов архивации…",
+      "zh": "正在安装客机归档工具…"
+     }
+    },
+    {
+     "name": "archive_install_tools_failed",
+     "en": "Install failed: %1$s",
+     "comment": "#959 archive extraction",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "فشل التثبيت: %1$s",
+      "bn": "ইনস্টল ব্যর্থ হয়েছে: %1$s",
+      "de": "Installation fehlgeschlagen: %1$s",
+      "es": "Error de instalación: %1$s",
+      "fr": "Échec de l’installation : %1$s",
+      "hi": "इंस्टॉल विफल रहा: %1$s",
+      "ja": "インストールに失敗しました: %1$s",
+      "ko": "설치 실패: %1$s",
+      "pt": "Falha na instalação: %1$s",
+      "ru": "Не удалось установить: %1$s",
+      "zh": "安装失败：%1$s"
      }
     }
    ]
@@ -20123,6 +21872,86 @@
      }
     },
     {
+     "name": "connections_toggle_rdp_kerberos",
+     "en": "Use Kerberos authentication",
+     "comment": "Connection edit dialog: remaining field labels, toggles and helper text.",
+     "args": [],
+     "t": {
+      "ar": "استخدام مصادقة Kerberos",
+      "bn": "Kerberos প্রমাণীকরণ ব্যবহার করুন",
+      "de": "Kerberos-Authentifizierung verwenden",
+      "es": "Usar autenticación Kerberos",
+      "fr": "Utiliser l’authentification Kerberos",
+      "hi": "Kerberos प्रमाणीकरण का उपयोग करें",
+      "ja": "Kerberos 認証を使用",
+      "ko": "Kerberos 인증 사용",
+      "pt": "Usar autenticação Kerberos",
+      "ru": "Использовать аутентификацию Kerberos",
+      "sr": "Користи Kerberos аутентификацију",
+      "zh": "使用 Kerberos 身份验证"
+     }
+    },
+    {
+     "name": "connections_helper_rdp_kerberos",
+     "en": "Authenticate via Kerberos inside NLA (SPNEGO). Use the server hostname (FQDN), not an IP address.",
+     "comment": "Connection edit dialog: remaining field labels, toggles and helper text.",
+     "args": [],
+     "t": {
+      "ar": "المصادقة عبر Kerberos داخل NLA ‏(SPNEGO). استخدم اسم المضيف الكامل (FQDN) بدلاً من عنوان IP.",
+      "bn": "NLA (SPNEGO)-এর ভেতরে Kerberos দিয়ে প্রমাণীকরণ করুন। IP ঠিকানার পরিবর্তে সার্ভারের হোস্টনাম (FQDN) ব্যবহার করুন।",
+      "de": "Über Kerberos innerhalb von NLA (SPNEGO) authentifizieren. Hostnamen (FQDN) statt einer IP-Adresse verwenden.",
+      "es": "Autenticar mediante Kerberos dentro de NLA (SPNEGO). Usa el nombre de host (FQDN) del servidor, no una dirección IP.",
+      "fr": "S’authentifier via Kerberos dans NLA (SPNEGO). Utilisez le nom d’hôte (FQDN) du serveur, pas une adresse IP.",
+      "hi": "NLA (SPNEGO) के भीतर Kerberos से प्रमाणीकरण करें। IP पते के बजाय सर्वर होस्टनाम (FQDN) का उपयोग करें।",
+      "ja": "NLA (SPNEGO) 内で Kerberos 認証を行います。IP アドレスではなくサーバーのホスト名 (FQDN) を指定してください。",
+      "ko": "NLA(SPNEGO) 내에서 Kerberos로 인증합니다. IP 주소 대신 서버 호스트 이름(FQDN)을 사용하세요.",
+      "pt": "Autenticar via Kerberos dentro do NLA (SPNEGO). Use o nome de host (FQDN) do servidor, não um endereço IP.",
+      "ru": "Аутентификация через Kerberos внутри NLA (SPNEGO). Укажите имя хоста (FQDN) сервера, а не IP-адрес.",
+      "sr": "Аутентификација путем Kerberos-а унутар NLA (SPNEGO). Користите име хоста (FQDN) сервера, а не IP адресу.",
+      "zh": "在 NLA (SPNEGO) 中使用 Kerberos 进行身份验证。请填写服务器主机名 (FQDN)，而不是 IP 地址。"
+     }
+    },
+    {
+     "name": "connections_field_rdp_kdc_optional",
+     "en": "KDC server (optional)",
+     "comment": "Connection edit dialog: remaining field labels, toggles and helper text.",
+     "args": [],
+     "t": {
+      "ar": "خادم KDC (اختياري)",
+      "bn": "KDC সার্ভার (ঐচ্ছিক)",
+      "de": "KDC-Server (optional)",
+      "es": "Servidor KDC (opcional)",
+      "fr": "Serveur KDC (facultatif)",
+      "hi": "KDC सर्वर (वैकल्पिक)",
+      "ja": "KDC サーバー (任意)",
+      "ko": "KDC 서버 (선택 사항)",
+      "pt": "Servidor KDC (opcional)",
+      "ru": "Сервер KDC (необязательно)",
+      "sr": "KDC сервер (опционо)",
+      "zh": "KDC 服务器（可选）"
+     }
+    },
+    {
+     "name": "connections_helper_rdp_kdc",
+     "en": "Leave blank to discover via _kerberos._tcp.&lt;realm&gt; DNS SRV. Set host, host:port, or tcp://host:88 to override.",
+     "comment": "Connection edit dialog: remaining field labels, toggles and helper text.",
+     "args": [],
+     "t": {
+      "ar": "اتركه فارغاً للاكتشاف عبر سجل _kerberos._tcp.&lt;realm&gt; DNS SRV. عيّن host أو host:port أو tcp://host:88 للتجاوز.",
+      "bn": "_kerberos._tcp.&lt;realm&gt; DNS SRV দিয়ে স্বয়ংক্রিয়ভাবে খুঁজতে ফাঁকা রাখুন। ওভাররাইড করতে host, host:port বা tcp://host:88 দিন।",
+      "de": "Leer lassen für automatische Erkennung über _kerberos._tcp.&lt;realm&gt; DNS SRV. Zum Überschreiben host, host:port oder tcp://host:88 angeben.",
+      "es": "Déjalo vacío para descubrir mediante _kerberos._tcp.&lt;realm&gt; DNS SRV. Indica host, host:port o tcp://host:88 para anularlo.",
+      "fr": "Laisser vide pour la découverte via _kerberos._tcp.&lt;realm&gt; DNS SRV. Saisir host, host:port ou tcp://host:88 pour forcer.",
+      "hi": "_kerberos._tcp.&lt;realm&gt; DNS SRV से खोजने के लिए खाली छोड़ें। ओवरराइड करने के लिए host, host:port या tcp://host:88 सेट करें।",
+      "ja": "空欄にすると _kerberos._tcp.&lt;realm&gt; の DNS SRV で自動検出します。手動指定する場合は host、host:port、または tcp://host:88 を入力してください。",
+      "ko": "비워 두면 _kerberos._tcp.&lt;realm&gt; DNS SRV로 자동 검색합니다. 직접 지정하려면 host, host:port 또는 tcp://host:88을 입력하세요.",
+      "pt": "Deixe em branco para descobrir via _kerberos._tcp.&lt;realm&gt; DNS SRV. Informe host, host:port ou tcp://host:88 para substituir.",
+      "ru": "Оставьте пустым для поиска через _kerberos._tcp.&lt;realm&gt; DNS SRV. Для переопределения укажите host, host:port или tcp://host:88.",
+      "sr": "Оставите празно за откривање путем _kerberos._tcp.&lt;realm&gt; DNS SRV. Унесите host, host:port или tcp://host:88 за ручни унос.",
+      "zh": "留空将通过 _kerberos._tcp.&lt;realm&gt; DNS SRV 自动发现。如需手动指定，请填写 host、host:port 或 tcp://host:88。"
+     }
+    },
+    {
      "name": "connections_action_manage_tunnels",
      "en": "Manage tunnels…",
      "comment": "Connection edit dialog: remaining field labels, toggles and helper text.",
@@ -22820,6 +24649,743 @@
       "ru": "Прерывает подключение, если сервер не согласует mlkem768x25519 или sntrup761x25519.",
       "sr": "Прекида повезивање ако сервер не договори mlkem768x25519 или sntrup761x25519.",
       "zh": "除非服务器协商 mlkem768x25519 或 sntrup761x25519，否则中止握手。"
+     }
+    },
+    {
+     "name": "connections_field_spice_compression",
+     "en": "Image compression",
+     "comment": "#210 i18n sweep: VM-setup copy toasts and code-block copy action.",
+     "args": [],
+     "t": {
+      "ar": "ضغط الصور",
+      "bn": "ছবি সংকোচন",
+      "de": "Bildkomprimierung",
+      "es": "Compresión de imagen",
+      "fr": "Compression d\\'image",
+      "hi": "छवि संपीड़न",
+      "ja": "画像圧縮",
+      "ko": "이미지 압축",
+      "pt": "Compressão de imagem",
+      "ru": "Сжатие изображения",
+      "sr": "Компресија слике",
+      "zh": "图像压缩"
+     }
+    },
+    {
+     "name": "connections_helper_spice_compression",
+     "en": "Preferred SPICE still-image codec (Auto, LZ4, QUIC, GLZ, LZ, or Off). LZ4 or Off reduces partial-draw stalls on virtio-3d guests.",
+     "comment": "#210 i18n sweep: VM-setup copy toasts and code-block copy action.",
+     "args": [],
+     "t": {
+      "ar": "ترميز الصور الثابتة المفضل في SPICE ‏(Auto أو LZ4 أو QUIC أو GLZ أو LZ أو Off). يقلل LZ4 أو Off من بطء الرسم الجزئي في ضيوف virtio-3d.",
+      "bn": "পছন্দের SPICE স্থির-ছবি কোডেক (Auto, LZ4, QUIC, GLZ, LZ, বা Off)। virtio-3d গেস্টে আংশিক ড্র বিলম্ব কমাতে LZ4 বা Off ব্যবহার করুন।",
+      "de": "Bevorzugter SPICE-Standbildcodec (Auto, LZ4, QUIC, GLZ, LZ oder Aus). LZ4 oder Aus verringert Verzögerungen bei Teilzeichnungen auf virtio-3d-Gästen.",
+      "es": "Códec de imagen fija preferido de SPICE (Auto, LZ4, QUIC, GLZ, LZ o Desactivado). LZ4 o Desactivado reduce las pausas de dibujo parcial en invitados virtio-3d.",
+      "fr": "Codec d\\'image fixe SPICE préféré (Auto, LZ4, QUIC, GLZ, LZ ou Désactivé). LZ4 ou Désactivé réduit les lenteurs d\\'affichage partiel sur les invités virtio-3d.",
+      "hi": "पसंदीदा SPICE स्थिर-छवि कोडेक (Auto, LZ4, QUIC, GLZ, LZ या Off)। virtio-3d गेस्ट पर आंशिक ड्रॉ की देरी कम करने के लिए LZ4 या Off चुनें।",
+      "ja": "優先する SPICE 静止画コーデック（Auto、LZ4、QUIC、GLZ、LZ、またはオフ）。virtio-3d ゲストでの部分描画の遅延には LZ4 またはオフが有効です。",
+      "ko": "선호하는 SPICE 정지 이미지 코덱(Auto, LZ4, QUIC, GLZ, LZ 또는 끔). virtio-3d 게스트의 부분 그리기 지연을 줄이려면 LZ4 또는 끔을 선택하세요.",
+      "pt": "Codec de imagem estática SPICE preferido (Auto, LZ4, QUIC, GLZ, LZ ou Desativado). LZ4 ou Desativado reduz atrasos de desenho parcial em convidados virtio-3d.",
+      "ru": "Предпочтительный кодек статических изображений SPICE (Auto, LZ4, QUIC, GLZ, LZ или Выкл.). LZ4 или Выкл. уменьшает задержки частичной отрисовки в гостях virtio-3d.",
+      "sr": "Жељени SPICE кодек статичне слике (Auto, LZ4, QUIC, GLZ, LZ или Искључено). LZ4 или Искључено смањује застоје делимичног исцртавања на virtio-3d гостима.",
+      "zh": "首选 SPICE 静态图像编解码器（Auto、LZ4、QUIC、GLZ、LZ 或关闭）。选择 LZ4 或关闭可减少 virtio-3d 客户机局部重绘卡顿。"
+     }
+    },
+    {
+     "name": "connections_spice_compression_auto",
+     "en": "Auto (server default)",
+     "comment": "#210 i18n sweep: VM-setup copy toasts and code-block copy action.",
+     "args": [],
+     "t": {
+      "ar": "تلقائي (افتراضي الخادم)",
+      "bn": "স্বয়ংক্রিয় (সার্ভার ডিফল্ট)",
+      "de": "Automatisch (Serverstandard)",
+      "es": "Automático (predeterminado del servidor)",
+      "fr": "Auto (défaut du serveur)",
+      "hi": "स्वतः (सर्वर डिफ़ॉल्ट)",
+      "ja": "自動（サーバー既定）",
+      "ko": "자동(서버 기본값)",
+      "pt": "Automático (padrão do servidor)",
+      "ru": "Авто (по умолчанию сервера)",
+      "sr": "Аутоматски (подразумевано сервера)",
+      "zh": "自动（服务器默认）"
+     }
+    },
+    {
+     "name": "connections_spice_compression_off",
+     "en": "Off (uncompressed)",
+     "comment": "#210 i18n sweep: VM-setup copy toasts and code-block copy action.",
+     "args": [],
+     "t": {
+      "ar": "إيقاف (بدون ضغط)",
+      "bn": "বন্ধ (অসংকুচিত)",
+      "de": "Aus (unkomprimiert)",
+      "es": "Desactivado (sin comprimir)",
+      "fr": "Désactivé (non compressé)",
+      "hi": "बंद (असंपीड़ित)",
+      "ja": "オフ（非圧縮）",
+      "ko": "끔(비압축)",
+      "pt": "Desativado (sem compressão)",
+      "ru": "Выкл. (без сжатия)",
+      "sr": "Искључено (некомпримовано)",
+      "zh": "关闭（不压缩）"
+     }
+    },
+    {
+     "name": "ssh_import_menu",
+     "en": "Import SSH hosts…",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "استيراد مضيفي SSH…",
+      "bn": "SSH হোস্ট ইমপোর্ট করুন…",
+      "de": "SSH-Hosts importieren…",
+      "es": "Importar hosts SSH…",
+      "fr": "Importer des hôtes SSH…",
+      "hi": "SSH होस्ट आयात करें…",
+      "ja": "SSH ホストをインポート…",
+      "ko": "SSH 호스트 가져오기…",
+      "pt": "Importar hosts SSH…",
+      "ru": "Импортировать SSH-хосты…",
+      "sr": "Увези SSH хостове…",
+      "zh": "导入 SSH 主机…"
+     }
+    },
+    {
+     "name": "ssh_import_title",
+     "en": "Import SSH hosts",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "استيراد مضيفي SSH",
+      "bn": "SSH হোস্ট ইমপোর্ট",
+      "de": "SSH-Hosts importieren",
+      "es": "Importar hosts SSH",
+      "fr": "Importer des hôtes SSH",
+      "hi": "SSH होस्ट आयात करें",
+      "ja": "SSH ホストをインポート",
+      "ko": "SSH 호스트 가져오기",
+      "pt": "Importar hosts SSH",
+      "ru": "Импорт SSH-хостов",
+      "sr": "Увоз SSH хостова",
+      "zh": "导入 SSH 主机"
+     }
+    },
+    {
+     "name": "ssh_import_intro",
+     "en": "Pick or paste an OpenSSH config (~/.ssh/config), a CSV host list, or a JSON export (such as Netcatty).",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "اختر أو الصق ملف إعداد OpenSSH (‎~/.ssh/config)، أو قائمة مضيفين CSV، أو تصدير JSON (مثل Netcatty).",
+      "bn": "OpenSSH কনফিগ (~/.ssh/config), CSV হোস্ট তালিকা, অথবা JSON এক্সপোর্ট (যেমন Netcatty) বেছে নিন বা পেস্ট করুন।",
+      "de": "Wähle oder füge eine OpenSSH-Konfiguration (~/.ssh/config), eine CSV-Hostliste oder einen JSON-Export (z. B. Netcatty) ein.",
+      "es": "Elige o pega un archivo OpenSSH (~/.ssh/config), una lista CSV de hosts o una exportación JSON (como Netcatty).",
+      "fr": "Choisissez ou collez une configuration OpenSSH (~/.ssh/config), une liste CSV d’hôtes ou un export JSON (tel que Netcatty).",
+      "hi": "OpenSSH कॉन्फ़िग (~/.ssh/config), CSV होस्ट सूची, या JSON निर्यात (जैसे Netcatty) चुनें या पेस्ट करें।",
+      "ja": "OpenSSH 設定 (~/.ssh/config)、CSV ホスト一覧、または JSON エクスポート（Netcatty など）を選択または貼り付けてください。",
+      "ko": "OpenSSH 설정(~/.ssh/config), CSV 호스트 목록 또는 JSON 내보내기(예: Netcatty)를 선택하거나 붙여넣으세요.",
+      "pt": "Escolha ou cole uma configuração OpenSSH (~/.ssh/config), uma lista CSV de hosts ou uma exportação JSON (como Netcatty).",
+      "ru": "Выберите или вставьте конфиг OpenSSH (~/.ssh/config), CSV-список хостов или JSON-экспорт (например, Netcatty).",
+      "sr": "Изаберите или налепите OpenSSH конфигурацију (~/.ssh/config), CSV листу хостова или JSON извоз (као што је Netcatty).",
+      "zh": "选择或粘贴 OpenSSH 配置 (~/.ssh/config)、CSV 主机列表或 JSON 导出文件（如 Netcatty）。"
+     }
+    },
+    {
+     "name": "ssh_import_pick_file",
+     "en": "Pick host file…",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "اختيار ملف المضيفين…",
+      "bn": "হোস্ট ফাইল বেছে নিন…",
+      "de": "Host-Datei auswählen…",
+      "es": "Elegir archivo de hosts…",
+      "fr": "Choisir un fichier d’hôtes…",
+      "hi": "होस्ट फ़ाइल चुनें…",
+      "ja": "ホストファイルを選択…",
+      "ko": "호스트 파일 선택…",
+      "pt": "Escolher arquivo de hosts…",
+      "ru": "Выбрать файл хостов…",
+      "sr": "Изабери датотеку хостова…",
+      "zh": "选择主机文件…"
+     }
+    },
+    {
+     "name": "ssh_import_paste_label",
+     "en": "SSH config, CSV, or JSON",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "إعداد SSH أو CSV أو JSON",
+      "bn": "SSH কনফিগ, CSV বা JSON",
+      "de": "SSH-Config, CSV oder JSON",
+      "es": "Config SSH, CSV o JSON",
+      "fr": "Config SSH, CSV ou JSON",
+      "hi": "SSH कॉन्फ़िग, CSV या JSON",
+      "ja": "SSH 設定、CSV、または JSON",
+      "ko": "SSH 설정, CSV 또는 JSON",
+      "pt": "Config SSH, CSV ou JSON",
+      "ru": "Конфиг SSH, CSV или JSON",
+      "sr": "SSH конфиг, CSV или JSON",
+      "zh": "SSH 配置、CSV 或 JSON"
+     }
+    },
+    {
+     "name": "ssh_import_parse",
+     "en": "Preview hosts",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "معاينة المضيفين",
+      "bn": "হোস্ট প্রিভিউ",
+      "de": "Hosts prüfen",
+      "es": "Vista previa de hosts",
+      "fr": "Aperçu des hôtes",
+      "hi": "होस्ट पूर्वावलोकन",
+      "ja": "ホストをプレビュー",
+      "ko": "호스트 미리보기",
+      "pt": "Pré-visualizar hosts",
+      "ru": "Предпросмотр хостов",
+      "sr": "Преглед хостова",
+      "zh": "预览主机"
+     }
+    },
+    {
+     "name": "ssh_import_empty",
+     "en": "No SSH hosts found in that input.",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "لم يتم العثور على مضيفي SSH في هذا الإدخال.",
+      "bn": "এই ইনপুটে কোনো SSH হোস্ট পাওয়া যায়নি।",
+      "de": "Keine SSH-Hosts in dieser Eingabe gefunden.",
+      "es": "No se encontraron hosts SSH en esa entrada.",
+      "fr": "Aucun hôte SSH trouvé dans cette entrée.",
+      "hi": "उस इनपुट में कोई SSH होस्ट नहीं मिला।",
+      "ja": "入力内に SSH ホストが見つかりませんでした。",
+      "ko": "입력에서 SSH 호스트를 찾을 수 없습니다.",
+      "pt": "Nenhum host SSH encontrado nessa entrada.",
+      "ru": "В этих данных не найдено SSH-хостов.",
+      "sr": "Није пронађен ниједан SSH хост у уносу.",
+      "zh": "未在输入中找到 SSH 主机。"
+     }
+    },
+    {
+     "name": "ssh_import_already_saved",
+     "en": "already saved",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "محفوظ بالفعل",
+      "bn": "আগেই সংরক্ষিত",
+      "de": "bereits gespeichert",
+      "es": "ya guardado",
+      "fr": "déjà enregistré",
+      "hi": "पहले से सहेजा गया",
+      "ja": "保存済み",
+      "ko": "이미 저장됨",
+      "pt": "já salvo",
+      "ru": "уже сохранён",
+      "sr": "већ сачувано",
+      "zh": "已保存"
+     }
+    },
+    {
+     "name": "ssh_import_skip_duplicates",
+     "en": "Skip duplicates (%1$d)",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "تخطي المكررات (%1$d)",
+      "bn": "ডুপ্লিকেট বাদ দিন (%1$d)",
+      "de": "Duplikate überspringen (%1$d)",
+      "es": "Omitir duplicados (%1$d)",
+      "fr": "Ignorer les doublons (%1$d)",
+      "hi": "डुप्लिकेट छोड़ें (%1$d)",
+      "ja": "重複をスキップ (%1$d)",
+      "ko": "중복 건너뛰기 (%1$d)",
+      "pt": "Ignorar duplicados (%1$d)",
+      "ru": "Пропускать дубликаты (%1$d)",
+      "sr": "Прескочи дупликате (%1$d)",
+      "zh": "跳过重复项 (%1$d)"
+     }
+    },
+    {
+     "name": "ssh_import_dest_group",
+     "en": "Destination group",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "المجموعة الوجهة",
+      "bn": "গন্তব্য গ্রুপ",
+      "de": "Zielgruppe",
+      "es": "Grupo de destino",
+      "fr": "Groupe de destination",
+      "hi": "गंतव्य समूह",
+      "ja": "保存先グループ",
+      "ko": "대상 그룹",
+      "pt": "Grupo de destino",
+      "ru": "Целевая группа",
+      "sr": "Одредишна група",
+      "zh": "目标分组"
+     }
+    },
+    {
+     "name": "ssh_import_group_from_file",
+     "en": "From file (create missing groups)",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "من الملف (إنشاء المجموعات المفقودة)",
+      "bn": "ফাইল থেকে (অনুপস্থিত গ্রুপ তৈরি করুন)",
+      "de": "Aus Datei (fehlende Gruppen erstellen)",
+      "es": "Desde el archivo (crear grupos faltantes)",
+      "fr": "Depuis le fichier (créer les groupes manquants)",
+      "hi": "फ़ाइल से (अनुपलब्ध समूह बनाएँ)",
+      "ja": "ファイルのグループを使用（未作成なら作成）",
+      "ko": "파일 기준 (없는 그룹 자동 생성)",
+      "pt": "Do arquivo (criar grupos ausentes)",
+      "ru": "Из файла (создать недостающие группы)",
+      "sr": "Из датотеке (направи недостајуће групе)",
+      "zh": "按文件分组（自动创建缺失分组）"
+     }
+    },
+    {
+     "name": "ssh_import_group_none",
+     "en": "None (ungrouped)",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "بدون (غير مجمّع)",
+      "bn": "কোনোটি নয় (গ্রুপবিহীন)",
+      "de": "Keine (ohne Gruppe)",
+      "es": "Ninguno (sin grupo)",
+      "fr": "Aucun (non groupé)",
+      "hi": "कोई नहीं (बिना समूह)",
+      "ja": "なし（グループなし）",
+      "ko": "없음 (그룹 없음)",
+      "pt": "Nenhum (sem grupo)",
+      "ru": "Нет (без группы)",
+      "sr": "Ниједна (негруписано)",
+      "zh": "无（未分组）"
+     }
+    },
+    {
+     "name": "ssh_import_group_new",
+     "en": "+ New group…",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "+ مجموعة جديدة…",
+      "bn": "+ নতুন গ্রুপ…",
+      "de": "+ Neue Gruppe…",
+      "es": "+ Nuevo grupo…",
+      "fr": "+ Nouveau groupe…",
+      "hi": "+ नया समूह…",
+      "ja": "+ 新しいグループ…",
+      "ko": "+ 새 그룹…",
+      "pt": "+ Novo grupo…",
+      "ru": "+ Новая группа…",
+      "sr": "+ Нова група…",
+      "zh": "+ 新建分组…"
+     }
+    },
+    {
+     "name": "ssh_import_select_count",
+     "en": "Import %1$d host(s)",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "استيراد %1$d مضيف",
+      "bn": "%1$dটি হোস্ট ইমপোর্ট করুন",
+      "de": "%1$d Host(s) importieren",
+      "es": "Importar %1$d host(s)",
+      "fr": "Importer %1$d hôte(s)",
+      "hi": "%1$d होस्ट आयात करें",
+      "ja": "%1$d 件のホストをインポート",
+      "ko": "호스트 %1$d개 가져오기",
+      "pt": "Importar %1$d host(s)",
+      "ru": "Импортировать хосты (%1$d)",
+      "sr": "Увези хостове (%1$d)",
+      "zh": "导入 %1$d 台主机"
+     }
+    },
+    {
+     "name": "ssh_import_done",
+     "en": "Imported %1$d host(s) (%2$d skipped).",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$d",
+      "%2$d"
+     ],
+     "t": {
+      "ar": "تم استيراد %1$d مضيف (تم تخطي %2$d).",
+      "bn": "%1$dটি হোস্ট ইমপোর্ট হয়েছে (%2$dটি বাদ)।",
+      "de": "%1$d Host(s) importiert (%2$d übersprungen).",
+      "es": "Se importaron %1$d host(s) (%2$d omitido(s)).",
+      "fr": "%1$d hôte(s) importé(s) (%2$d ignoré(s)).",
+      "hi": "%1$d होस्ट आयात किए गए (%2$d छोड़े गए)।",
+      "ja": "%1$d 件のホストをインポートしました（%2$d 件スキップ）。",
+      "ko": "호스트 %1$d개를 가져왔습니다 (%2$d개 건너뜀).",
+      "pt": "%1$d host(s) importado(s) (%2$d ignorado(s)).",
+      "ru": "Импортировано хостов: %1$d (пропущено: %2$d).",
+      "sr": "Увезено хостова: %1$d (прескочено: %2$d).",
+      "zh": "已导入 %1$d 台主机（跳过 %2$d 台）。"
+     }
+    },
+    {
+     "name": "ssh_import_done_with_groups",
+     "en": "Imported %1$d host(s) and created %2$d group(s) (%3$d skipped).",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$d",
+      "%2$d",
+      "%3$d"
+     ],
+     "t": {
+      "ar": "تم استيراد %1$d مضيف وإنشاء %2$d مجموعة (تم تخطي %3$d).",
+      "bn": "%1$dটি হোস্ট ইমপোর্ট এবং %2$dটি গ্রুপ তৈরি হয়েছে (%3$dটি বাদ)।",
+      "de": "%1$d Host(s) importiert und %2$d Gruppe(n) erstellt (%3$d übersprungen).",
+      "es": "Se importaron %1$d host(s) y se crearon %2$d grupo(s) (%3$d omitido(s)).",
+      "fr": "%1$d hôte(s) importé(s) et %2$d groupe(s) créé(s) (%3$d ignoré(s)).",
+      "hi": "%1$d होस्ट आयात किए गए और %2$d समूह बनाए गए (%3$d छोड़े गए)।",
+      "ja": "%1$d 件のホストをインポートし、%2$d 個のグループを作成しました（%3$d 件スキップ）。",
+      "ko": "호스트 %1$d개를 가져오고 그룹 %2$d개를 생성했습니다 (%3$d개 건너뜀).",
+      "pt": "%1$d host(s) importado(s) e %2$d grupo(s) criado(s) (%3$d ignorado(s)).",
+      "ru": "Импортировано хостов: %1$d, создано групп: %2$d (пропущено: %3$d).",
+      "sr": "Увезено хостова: %1$d и направљено група: %2$d (прескочено: %3$d).",
+      "zh": "已导入 %1$d 台主机并创建 %2$d 个分组（跳过 %3$d 台）。"
+     }
+    },
+    {
+     "name": "ssh_import_skipped_unsupported",
+     "en": "%1$d non-SSH entry skipped.",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "تم تخطي %1$d إدخال غير SSH.",
+      "bn": "%1$dটি নন-SSH এন্ট্রি বাদ দেওয়া হয়েছে।",
+      "de": "%1$d Nicht-SSH-Eintrag übersprungen.",
+      "es": "Se omitió %1$d entrada no SSH.",
+      "fr": "%1$d entrée non SSH ignorée.",
+      "hi": "%1$d गैर-SSH प्रविष्टि छोड़ी गई।",
+      "ja": "非 SSH エントリ %1$d 件をスキップしました。",
+      "ko": "비-SSH 항목 %1$d개를 건너뛰었습니다.",
+      "pt": "%1$d entrada não SSH ignorada.",
+      "ru": "Пропущено не-SSH записей: %1$d.",
+      "sr": "Прескочен не-SSH унос: %1$d.",
+      "zh": "已跳过 %1$d 条非 SSH 记录。"
+     }
+    },
+    {
+     "name": "ssh_import_picker_cancelled",
+     "en": "No file was returned. Paste the host list below instead.",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "لم يتم إرجاع أي ملف. الصق قائمة المضيفين أدناه بدلاً من ذلك.",
+      "bn": "কোনো ফাইল পাওয়া যায়নি। নিচে হোস্ট তালিকা পেস্ট করুন।",
+      "de": "Keine Datei zurückgegeben. Füge die Hostliste stattdessen unten ein.",
+      "es": "No se devolvió ningún archivo. Pega la lista de hosts abajo.",
+      "fr": "Aucun fichier retourné. Collez la liste d’hôtes ci-dessous.",
+      "hi": "कोई फ़ाइल नहीं मिली। इसके बजाय नीचे होस्ट सूची पेस्ट करें।",
+      "ja": "ファイルが選択されませんでした。下にホスト一覧を貼り付けてください。",
+      "ko": "선택된 파일이 없습니다. 아래에 호스트 목록을 붙여넣으세요.",
+      "pt": "Nenhum arquivo foi retornado. Cole a lista de hosts abaixo.",
+      "ru": "Файл не выбран. Вставьте список хостов ниже.",
+      "sr": "Ниједна датотека није враћена. Налепите листу хостова испод.",
+      "zh": "未返回文件，请在下方直接粘贴主机列表。"
+     }
+    },
+    {
+     "name": "ssh_import_picker_unavailable",
+     "en": "No file picker is available on this device. Paste the host list below instead.",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "لا يتوفر منتقي ملفات على هذا الجهاز. الصق قائمة المضيفين أدناه بدلاً من ذلك.",
+      "bn": "এই ডিভাইসে ফাইল পিকার নেই। নিচে হোস্ট তালিকা পেস্ট করুন।",
+      "de": "Auf diesem Gerät ist keine Dateiauswahl verfügbar. Füge die Hostliste stattdessen unten ein.",
+      "es": "No hay selector de archivos disponible en este dispositivo. Pega la lista de hosts abajo.",
+      "fr": "Aucun sélecteur de fichiers disponible sur cet appareil. Collez la liste d’hôtes ci-dessous.",
+      "hi": "इस डिवाइस पर फ़ाइल पिकर उपलब्ध नहीं है। इसके बजाय नीचे होस्ट सूची पेस्ट करें।",
+      "ja": "この端末ではファイル選択を利用できません。下にホスト一覧を貼り付けてください。",
+      "ko": "이 기기에서 파일 선택기를 사용할 수 없습니다. 아래에 호스트 목록을 붙여넣으세요.",
+      "pt": "Nenhum seletor de arquivos disponível neste dispositivo. Cole a lista de hosts abaixo.",
+      "ru": "Выбор файлов недоступен на этом устройстве. Вставьте список хостов ниже.",
+      "sr": "Бирач датотека није доступан на овом уређају. Налепите листу хостова испод.",
+      "zh": "此设备无可用文件选择器，请在下方直接粘贴主机列表。"
+     }
+    },
+    {
+     "name": "ssh_import_read_failed",
+     "en": "Could not read file: %1$s",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "تعذرت قراءة الملف: %1$s",
+      "bn": "ফাইল পড়া যায়নি: %1$s",
+      "de": "Datei konnte nicht gelesen werden: %1$s",
+      "es": "No se pudo leer el archivo: %1$s",
+      "fr": "Impossible de lire le fichier : %1$s",
+      "hi": "फ़ाइल पढ़ने में विफल: %1$s",
+      "ja": "ファイルを読み込めませんでした: %1$s",
+      "ko": "파일을 읽을 수 없습니다: %1$s",
+      "pt": "Não foi possível ler o arquivo: %1$s",
+      "ru": "Не удалось прочитать файл: %1$s",
+      "sr": "Није могуће прочитати датотеку: %1$s",
+      "zh": "无法读取文件：%1$s"
+     }
+    },
+    {
+     "name": "connections_menu_pin",
+     "en": "Pin to top",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "تثبيت في الأعلى",
+      "bn": "উপরে পিন করুন",
+      "de": "Oben anheften",
+      "es": "Fijar arriba",
+      "fr": "Épingler en haut",
+      "hi": "शीर्ष पर पिन करें",
+      "ja": "上部に固定",
+      "ko": "상단에 고정",
+      "pt": "Fixar no topo",
+      "ru": "Закрепить наверху",
+      "sr": "Прикачи на врх",
+      "zh": "置顶"
+     }
+    },
+    {
+     "name": "connections_menu_unpin",
+     "en": "Unpin",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "إلغاء التثبيت",
+      "bn": "আনপিন করুন",
+      "de": "Loslösen",
+      "es": "Desfijar",
+      "fr": "Désépingler",
+      "hi": "अनपिन करें",
+      "ja": "固定を解除",
+      "ko": "고정 해제",
+      "pt": "Desafixar",
+      "ru": "Открепить",
+      "sr": "Откачи",
+      "zh": "取消置顶"
+     }
+    },
+    {
+     "name": "connections_menu_lock",
+     "en": "Lock against deletion",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "قفل ضد الحذف",
+      "bn": "মুছে ফেলা থেকে লক করুন",
+      "de": "Löschschutz aktivieren",
+      "es": "Bloquear contra borrado",
+      "fr": "Verrouiller contre la suppression",
+      "hi": "हटाने से लॉक करें",
+      "ja": "誤削除防止ロック",
+      "ko": "삭제 잠금",
+      "pt": "Bloquear contra exclusão",
+      "ru": "Защита от удаления",
+      "sr": "Закључај од брисања",
+      "zh": "防删锁定"
+     }
+    },
+    {
+     "name": "connections_menu_unlock",
+     "en": "Unlock",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "إلغاء القفل",
+      "bn": "আনলক করুন",
+      "de": "Entsperren",
+      "es": "Desbloquear",
+      "fr": "Déverrouiller",
+      "hi": "अनलॉक करें",
+      "ja": "ロック解除",
+      "ko": "잠금 해제",
+      "pt": "Desbloquear",
+      "ru": "Разблокировать",
+      "sr": "Откључај",
+      "zh": "解除锁定"
+     }
+    },
+    {
+     "name": "connections_badge_pinned_cd",
+     "en": "Pinned",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "مثبت",
+      "bn": "পিন করা",
+      "de": "Angeheftet",
+      "es": "Fijado",
+      "fr": "Épinglé",
+      "hi": "पिन किया गया",
+      "ja": "固定済み",
+      "ko": "고정됨",
+      "pt": "Fixado",
+      "ru": "Закреплено",
+      "sr": "Прикачено",
+      "zh": "已置顶"
+     }
+    },
+    {
+     "name": "connections_badge_locked_cd",
+     "en": "Locked",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "مقفل",
+      "bn": "লক করা",
+      "de": "Gesperrt",
+      "es": "Bloqueado",
+      "fr": "Verrouillé",
+      "hi": "लॉक किया गया",
+      "ja": "ロック済み",
+      "ko": "잠김",
+      "pt": "Bloqueado",
+      "ru": "Заблокировано",
+      "sr": "Закључано",
+      "zh": "已锁定"
+     }
+    },
+    {
+     "name": "connections_auth_unlock_title",
+     "en": "Unlock connection",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "إلغاء قفل الاتصال",
+      "bn": "সংযোগ আনলক করুন",
+      "de": "Verbindung entsperren",
+      "es": "Desbloquear conexión",
+      "fr": "Déverrouiller la connexion",
+      "hi": "कनेक्शन अनलॉक करें",
+      "ja": "接続のロックを解除",
+      "ko": "연결 잠금 해제",
+      "pt": "Desbloquear conexão",
+      "ru": "Разблокировать подключение",
+      "sr": "Откључај везу",
+      "zh": "解锁连接"
+     }
+    },
+    {
+     "name": "connections_auth_delete_title",
+     "en": "Delete locked connection",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "حذف الاتصال المقفل",
+      "bn": "লক করা সংযোগ মুছুন",
+      "de": "Gesperrte Verbindung löschen",
+      "es": "Eliminar conexión bloqueada",
+      "fr": "Supprimer la connexion verrouillée",
+      "hi": "लॉक किया गया कनेक्शन हटाएं",
+      "ja": "ロックされた接続を削除",
+      "ko": "잠긴 연결 삭제",
+      "pt": "Excluir conexão bloqueada",
+      "ru": "Удалить заблокированное подключение",
+      "sr": "Обриши закључану везу",
+      "zh": "删除已锁定的连接"
+     }
+    },
+    {
+     "name": "connections_auth_subtitle",
+     "en": "Authenticate to modify %1$s",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "يرجى المصادقة لتعديل %1$s",
+      "bn": "%1$s পরিবর্তন করতে প্রমাণীকরণ করুন",
+      "de": "Authentifizieren, um %1$s zu ändern",
+      "es": "Autentícate para modificar %1$s",
+      "fr": "Authentifiez-vous pour modifier %1$s",
+      "hi": "%1$s को बदलने के लिए प्रमाणित करें",
+      "ja": "%1$s を変更するには認証してください",
+      "ko": "%1$s 항목을 변경하려면 인증하세요",
+      "pt": "Autentique-se para modificar %1$s",
+      "ru": "Подтвердите личность для изменения %1$s",
+      "sr": "Потврдите идентитет да измените %1$s",
+      "zh": "请验证身份以操作 %1$s"
+     }
+    },
+    {
+     "name": "connections_delete_locked_hint",
+     "en": "Delete (locked)",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "حذف (مقفل)",
+      "bn": "মুছুন (লক করা)",
+      "de": "Löschen (gesperrt)",
+      "es": "Eliminar (bloqueado)",
+      "fr": "Supprimer (verrouillé)",
+      "hi": "हटाएं (लॉक)",
+      "ja": "削除（ロック中）",
+      "ko": "삭제 (잠김)",
+      "pt": "Excluir (bloqueado)",
+      "ru": "Удалить (заблокировано)",
+      "sr": "Обриши (закључано)",
+      "zh": "删除（已锁定）"
+     }
+    },
+    {
+     "name": "connections_pf_via_tls_tunnel",
+     "en": "via TLS tunnel",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "عبر نفق TLS",
+      "bn": "TLS টানেলের মাধ্যমে",
+      "de": "über TLS-Tunnel",
+      "es": "vía túnel TLS",
+      "fr": "via tunnel TLS",
+      "hi": "TLS टनल के माध्यम से",
+      "ja": "TLS トンネル経由",
+      "ko": "TLS 터널 경유",
+      "pt": "via túnel TLS",
+      "ru": "через TLS-туннель",
+      "sr": "преко TLS тунела",
+      "zh": "通过 TLS 隧道"
+     }
+    },
+    {
+     "name": "connections_pf_tls_raw_note",
+     "en": "Forwards straight to the fixed backend configured on the remote stunnel server (RAW_TCP mode).",
+     "comment": "Bulk SSH host import (#933)",
+     "args": [],
+     "t": {
+      "ar": "يعيد التوجيه مباشرة إلى الخادم الخلفي الثابت المكون على خادم stunnel البعيد (وضع RAW_TCP).",
+      "bn": "দূরবর্তী stunnel সার্ভারে কনফিগার করা নির্ধারিত ব্যাকএন্ডে সরাসরি ফরওয়ার্ড করে (RAW_TCP মোড)।",
+      "de": "Leitet direkt an das feste Backend des entfernten stunnel-Servers weiter (RAW_TCP-Modus).",
+      "es": "Reenvía directamente al backend fijo configurado en el servidor stunnel remoto (modo RAW_TCP).",
+      "fr": "Transfère directement vers le backend fixe configuré sur le serveur stunnel distant (mode RAW_TCP).",
+      "hi": "दूरस्थ stunnel सर्वर पर कॉन्फ़िगर किए गए निश्चित बैकएंड पर सीधे फ़ॉरवर्ड करता है (RAW_TCP मोड)।",
+      "ja": "リモート stunnel サーバーに設定された固定バックエンドへ直接転送します（RAW_TCP モード）。",
+      "ko": "원격 stunnel 서버에 구성된 고정 백엔드로 직접 전달합니다 (RAW_TCP 모드).",
+      "pt": "Encaminha diretamente para o backend fixo configurado no servidor stunnel remoto (modo RAW_TCP).",
+      "ru": "Перенаправляет напрямую на фиксированный бэкенд удалённого сервера stunnel (режим RAW_TCP).",
+      "sr": "Прослеђује директно на фиксни бекенд подешен на удаљеном stunnel серверу (RAW_TCP режим).",
+      "zh": "直接转发到远端 stunnel 服务器配置的固定后端（RAW_TCP 模式）。"
      }
     }
    ]
@@ -34169,6 +36735,46 @@
      }
     },
     {
+     "name": "settings_mouse_drag_title",
+     "en": "One-finger drag forwards mouse drag",
+     "comment": "Terminal section",
+     "args": [],
+     "t": {
+      "ar": "السحب بإصبع واحد يمرّر سحب الفأرة",
+      "bn": "এক আঙুলে টেনে মাউস ড্র্যাগ পাঠান",
+      "de": "Ein-Finger-Ziehen sendet Maus-Drag",
+      "es": "Arrastrar con un dedo envía arrastre de ratón",
+      "fr": "Glisser à un doigt envoie un glisser souris",
+      "hi": "एक उंगली से ड्रैग माउस ड्रैग भेजे",
+      "ja": "1本指ドラッグでマウスドラッグを送信",
+      "ko": "한 손가락 드래그로 마우스 드래그 전송",
+      "pt": "Arrastar com um dedo envia arrasto do rato",
+      "ru": "Перетаскивание мышью одним пальцем",
+      "sr": "Превлачење једним прстом шаље превлачење миша",
+      "zh": "单指拖动转发鼠标拖拽"
+     }
+    },
+    {
+     "name": "settings_mouse_drag_subtitle",
+     "en": "Forward one-finger drags to mouse-mode TUI apps instead of scrolling; use two fingers for local scrollback",
+     "comment": "Terminal section",
+     "args": [],
+     "t": {
+      "ar": "تمرير السحب بإصبع واحد لتطبيقات TUI بدلاً من التمرير؛ استخدم إصبعين للتمرير المحلي",
+      "bn": "স্ক্রল করার বদলে মাউস-মোড TUI অ্যাপে এক আঙুলের ড্র্যাগ পাঠান; লোকাল স্ক্রলব্যাকের জন্য দুই আঙুল ব্যবহার করুন",
+      "de": "Ein-Finger-Ziehen an Maus-Modus-TUIs weiterleiten statt zu scrollen; zwei Finger scrollen lokal",
+      "es": "Reenviar el arrastre con un dedo a apps TUI con ratón en vez de desplazar; usa dos dedos para el historial local",
+      "fr": "Transmettre le glisser à un doigt aux apps TUI au lieu de défiler ; utilisez deux doigts pour l’historique local",
+      "hi": "स्क्रॉल के बजाय माउस-मोड TUI ऐप्स को एक उंगली का ड्रैग भेजें; लोकल स्क्रॉलबैक के लिए दो उंगलियां इस्तेमाल करें",
+      "ja": "スクロールの代わりにマウス対応TUIアプリへ1本指ドラッグを転送します。ローカルスクロールバックは2本指で行えます",
+      "ko": "스크롤 대신 마우스 모드 TUI 앱에 한 손가락 드래그를 전달합니다. 로컬 스크롤백은 두 손가락을 사용하세요",
+      "pt": "Reencaminhar arrastos com um dedo para apps TUI em vez de deslocar; use dois dedos para o histórico local",
+      "ru": "Передавать перетаскивание одним пальцем в TUI-приложения вместо прокрутки; локальная прокрутка остаётся на двух пальцах",
+      "sr": "Прослеђује превлачење једним прстом TUI програмима уместо скроловања; користите два прста за локалну историју",
+      "zh": "在鼠标模式 TUI 应用中将单指拖动转发为鼠标拖拽而非滚动；双指仍可滚动本地历史"
+     }
+    },
+    {
      "name": "settings_standard_keyboard_title",
      "en": "Voice input and autocomplete",
      "comment": "Terminal section",
@@ -39842,24 +42448,24 @@
     },
     {
      "name": "settings_mcp_https_subtitle_on",
-     "en": "Enabled — also reachable at %1$s on loopback",
+     "en": "Enabled — reachable at %1$s locally (and forwarded over MCP over SSH when connected)",
      "comment": "MCP agent endpoint",
      "args": [
       "%1$s"
      ],
      "t": {
-      "ar": "مُفعَّل — يمكن الوصول إليه أيضًا عبر %1$s على الواجهة المحلية",
-      "bn": "চালু — লুপব্যাকে %1$s ঠিকানাতেও পৌঁছানো যাবে",
-      "de": "Aktiviert — auch unter %1$s auf Loopback erreichbar",
-      "es": "Activado — también accesible en %1$s por loopback",
-      "fr": "Activé — également joignable sur %1$s en boucle locale",
-      "hi": "सक्रिय — लूपबैक पर %1$s पर भी उपलब्ध",
-      "ja": "有効 — ループバック上の %1$s でも接続可能",
-      "ko": "사용 중 — 루프백의 %1$s 주소로도 연결 가능",
-      "pt": "Ativado — também acessível em %1$s no loopback",
-      "ru": "Включено — также доступен по адресу %1$s на loopback",
-      "sr": "Укључено — доступно и на %1$s на локалној петљи",
-      "zh": "已启用 — 同时可通过回环地址 %1$s 访问"
+      "ar": "مُفعَّل — متاح عبر %1$s محليًا (ويُعاد توجيهه عبر MCP over SSH عند الاتصال)",
+      "bn": "চালু — স্থানীয়ভাবে %1$s ঠিকানায় উপলব্ধ (এবং সংযুক্ত থাকলে MCP over SSH-এ ফরোয়ার্ড হয়)",
+      "de": "Aktiviert — lokal unter %1$s erreichbar (und bei aktiver Verbindung über MCP over SSH weitergeleitet)",
+      "es": "Activado — accesible en %1$s localmente (y reenviado por MCP over SSH al conectar)",
+      "fr": "Activé — joignable sur %1$s en local (et transféré via MCP over SSH une fois connecté)",
+      "hi": "सक्रिय — स्थानीय रूप से %1$s पर उपलब्ध (और कनेक्ट होने पर MCP over SSH से फ़ॉरवर्ड किया जाता है)",
+      "ja": "有効 — ローカルの %1$s で接続可能（接続時は MCP over SSH でも転送されます）",
+      "ko": "사용 중 — 로컬 %1$s 에서 연결 가능 (연결 시 MCP over SSH로도 전달됨)",
+      "pt": "Ativado — acessível localmente em %1$s (e reencaminhado via MCP over SSH quando ligado)",
+      "ru": "Включено — доступен локально по адресу %1$s (и пробрасывается через MCP over SSH при подключении)",
+      "sr": "Укључено — доступно локално на %1$s (и прослеђује се преко MCP over SSH када је повезано)",
+      "zh": "已启用 — 可通过本地 %1$s 访问（连接时也会经由 MCP over SSH 转发）"
      }
     },
     {
@@ -40206,6 +42812,51 @@
       "ru": "Скопировать URL конечной точки агента",
       "sr": "Копирај URL крајње тачке агента",
       "zh": "复制代理端点 URL"
+     }
+    },
+    {
+     "name": "settings_mcp_endpoint_scope_ssh",
+     "en": "%1$s (forwarded on %2$s)",
+     "comment": "MCP agent endpoint",
+     "args": [
+      "%1$s",
+      "%2$s"
+     ],
+     "t": {
+      "ar": "%1$s (مُعاد توجيهه على %2$s)",
+      "bn": "%1$s (%2$s-এ ফরোয়ার্ড করা)",
+      "de": "%1$s (weitergeleitet auf %2$s)",
+      "es": "%1$s (reenviado en %2$s)",
+      "fr": "%1$s (transféré sur %2$s)",
+      "hi": "%1$s (%2$s पर फ़ॉरवर्ड किया गया)",
+      "ja": "%1$s（%2$s へ転送中）",
+      "ko": "%1$s (%2$s 포워딩됨)",
+      "pt": "%1$s (reencaminhado em %2$s)",
+      "ru": "%1$s (проброшен на %2$s)",
+      "sr": "%1$s (прослеђено на %2$s)",
+      "zh": "%1$s（已转发至 %2$s）"
+     }
+    },
+    {
+     "name": "settings_mcp_endpoint_scope_local",
+     "en": "%1$s (device-local)",
+     "comment": "MCP agent endpoint",
+     "args": [
+      "%1$s"
+     ],
+     "t": {
+      "ar": "%1$s (محلي على الجهاز)",
+      "bn": "%1$s (শুধু ডিভাইস-লোকাল)",
+      "de": "%1$s (nur gerätelokal)",
+      "es": "%1$s (solo local en el dispositivo)",
+      "fr": "%1$s (local à l’appareil)",
+      "hi": "%1$s (केवल डिवाइस-लोकल)",
+      "ja": "%1$s（端末内ローカル）",
+      "ko": "%1$s (기기 로컬 전용)",
+      "pt": "%1$s (apenas local no dispositivo)",
+      "ru": "%1$s (локально на устройстве)",
+      "sr": "%1$s (локално на уређају)",
+      "zh": "%1$s（仅限本机）"
      }
     },
     {
@@ -43856,6 +46507,208 @@
       "pt": "Um gesto rápido com dois dedos continua rolando o remoto e desacelera até parar, como o trackpad de um notebook",
       "ru": "Быстрый жест двумя пальцами продолжает прокрутку удалённой страницы и плавно останавливает её, как тачпад ноутбука",
       "zh": "双指快速一甩后远程页面继续滚动并逐渐停下，像笔记本触控板一样"
+     }
+    },
+    {
+     "name": "settings_agent_sign_title",
+     "en": "Ask before forwarded key use",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "السؤال قبل استخدام مفتاح مُمرَّر",
+      "bn": "ফরোয়ার্ড করা কী ব্যবহারের আগে জিজ্ঞাসা করুন",
+      "de": "Vor Nutzung weitergeleiteter Schlüssel fragen",
+      "es": "Preguntar antes de usar una clave reenviada",
+      "fr": "Demander avant d\\'utiliser une clé transférée",
+      "hi": "फ़ॉरवर्ड की गई कुंजी के उपयोग से पहले पूछें",
+      "ja": "転送された鍵の使用前に確認",
+      "ko": "전달된 키 사용 전에 묻기",
+      "pt": "Perguntar antes de usar uma chave encaminhada",
+      "ru": "Спрашивать перед использованием перенаправленного ключа",
+      "sr": "Питај пре употребе прослеђеног кључа",
+      "zh": "使用转发的密钥前询问"
+     }
+    },
+    {
+     "name": "settings_agent_sign_explain",
+     "en": "Each time a server asks a forwarded key (Forward agent) to sign, Haven asks you first and shows which connection asked. In the background a notification asks. If you do not answer within the wait time, the request is refused.",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "في كل مرة يطلب فيها خادم من مفتاح مُمرَّر (تمرير الوكيل) التوقيع، يسألك Haven أولًا ويعرض الاتصال الذي طلب ذلك. في الخلفية يسأل إشعار. إذا لم تتم الإجابة خلال مدة الانتظار يُرفض الطلب.",
+      "bn": "যখনই কোনো সার্ভার ফরোয়ার্ড করা কী (এজেন্ট ফরোয়ার্ডিং) দিয়ে স্বাক্ষর করতে বলে, Haven আগে আপনাকে জিজ্ঞাসা করে এবং কোন সংযোগ থেকে অনুরোধ এসেছে তা দেখায়। ব্যাকগ্রাউন্ডে একটি বিজ্ঞপ্তি জিজ্ঞাসা করে। অপেক্ষার সময়ের মধ্যে উত্তর না দিলে অনুরোধ প্রত্যাখ্যাত হয়।",
+      "de": "Jedes Mal, wenn ein Server einen weitergeleiteten Schlüssel (Agent-Weiterleitung) zum Signieren auffordert, fragt Haven zuerst und zeigt, welche Verbindung gefragt hat. Im Hintergrund fragt eine Benachrichtigung. Ohne Antwort innerhalb der Wartezeit wird die Anfrage abgelehnt.",
+      "es": "Cada vez que un servidor pide a una clave reenviada (reenvío del agente) que firme, Haven te pregunta primero y muestra qué conexión lo pidió. En segundo plano pregunta una notificación. Sin respuesta dentro del tiempo de espera, la solicitud se rechaza.",
+      "fr": "Chaque fois qu\\'un serveur demande à une clé transférée (transfert d\\'agent) de signer, Haven vous demande d\\'abord et indique quelle connexion a demandé. En arrière-plan, une notification demande. Sans réponse dans le délai d\\'attente, la demande est refusée.",
+      "hi": "जब भी कोई सर्वर फ़ॉरवर्ड की गई कुंजी (एजेंट फ़ॉरवर्डिंग) से हस्ताक्षर करने को कहता है, Haven पहले आपसे पूछता है और दिखाता है कि किस कनेक्शन ने पूछा। बैकग्राउंड में एक सूचना पूछती है। प्रतीक्षा समय में उत्तर न मिलने पर अनुरोध अस्वीकार हो जाता है।",
+      "ja": "サーバーが転送された鍵（エージェント転送）に署名を求めるたびに、Havenはまず確認し、どの接続から求められたかを表示します。バックグラウンドでは通知で確認します。待ち時間内に応答がない場合、リクエストは拒否されます。",
+      "ko": "서버가 전달된 키(에이전트 전달)에 서명을 요청할 때마다 Haven이 먼저 묻고 어느 연결에서 요청했는지 보여 줍니다. 백그라운드에서는 알림으로 묻습니다. 대기 시간 안에 응답하지 않으면 요청이 거부됩니다.",
+      "pt": "Sempre que um servidor pede a uma chave encaminhada (encaminhamento do agente) para assinar, o Haven pergunta primeiro e mostra qual conexão pediu. Em segundo plano, uma notificação pergunta. Sem resposta dentro do tempo de espera, o pedido é recusado.",
+      "ru": "Каждый раз, когда сервер просит перенаправленный ключ (перенаправление агента) подписать, Haven сначала спрашивает вас и показывает, какое подключение запросило. В фоне спрашивает уведомление. Без ответа в течение времени ожидания запрос отклоняется.",
+      "sr": "Сваки пут када сервер затражи од прослеђеног кључа (прослеђивање агента) да потпише, Haven вас прво пита и приказује која веза је затражила. У позадини пита обавештење. Ако нема одговора у току времена чекања, захтев се одбија.",
+      "zh": "每当服务器请求转发的密钥（代理转发）签名时，Haven 会先询问您，并显示是哪个连接发出的请求。在后台时由通知询问。在等待时间内未回答则拒绝请求。"
+     }
+    },
+    {
+     "name": "settings_agent_sign_timeout_title",
+     "en": "Wait time before refusing",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "مدة الانتظار قبل الرفض",
+      "bn": "প্রত্যাখ্যানের আগে অপেক্ষার সময়",
+      "de": "Wartezeit bis zur Ablehnung",
+      "es": "Tiempo de espera antes de rechazar",
+      "fr": "Délai avant refus",
+      "hi": "अस्वीकार करने से पहले प्रतीक्षा समय",
+      "ja": "拒否までの待ち時間",
+      "ko": "거부 전 대기 시간",
+      "pt": "Tempo de espera antes de recusar",
+      "ru": "Время ожидания до отказа",
+      "sr": "Време чекања пре одбијања",
+      "zh": "拒绝前的等待时间"
+     }
+    },
+    {
+     "name": "settings_agent_sign_timeout_value",
+     "en": "%1$d seconds",
+     "comment": "Offline user guide (#833)",
+     "args": [
+      "%1$d"
+     ],
+     "t": {
+      "ar": "%1$d ثانية",
+      "bn": "%1$d সেকেন্ড",
+      "de": "%1$d Sekunden",
+      "es": "%1$d segundos",
+      "fr": "%1$d secondes",
+      "hi": "%1$d सेकंड",
+      "ja": "%1$d秒",
+      "ko": "%1$d초",
+      "pt": "%1$d segundos",
+      "ru": "%1$d секунд",
+      "sr": "%1$d секунди",
+      "zh": "%1$d 秒"
+     }
+    },
+    {
+     "name": "settings_agent_sign_off",
+     "en": "Off (sign without asking)",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "إيقاف (التوقيع دون سؤال)",
+      "bn": "বন্ধ (জিজ্ঞাসা ছাড়াই স্বাক্ষর)",
+      "de": "Aus (ohne Nachfrage signieren)",
+      "es": "Desactivado (firmar sin preguntar)",
+      "fr": "Désactivé (signer sans demander)",
+      "hi": "बंद (बिना पूछे हस्ताक्षर करें)",
+      "ja": "オフ（確認せずに署名）",
+      "ko": "끄기(묻지 않고 서명)",
+      "pt": "Desativado (assinar sem perguntar)",
+      "ru": "Выкл. (подписывать без вопроса)",
+      "sr": "Искључено (потписуј без питања)",
+      "zh": "关闭（不询问直接签名）"
+     }
+    },
+    {
+     "name": "settings_agent_sign_tap",
+     "en": "Tap Allow or Deny",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "النقر على سماح أو رفض",
+      "bn": "অনুমতি দিন বা প্রত্যাখ্যান করুন ট্যাপ করুন",
+      "de": "Zulassen oder Ablehnen tippen",
+      "es": "Tocar Permitir o Denegar",
+      "fr": "Toucher Autoriser ou Refuser",
+      "hi": "अनुमति दें या अस्वीकार करें पर टैप करें",
+      "ja": "許可または拒否をタップ",
+      "ko": "허용 또는 거부 탭",
+      "pt": "Tocar em Permitir ou Negar",
+      "ru": "Нажать «Разрешить» или «Отклонить»",
+      "sr": "Додирни Дозволи или Одбиј",
+      "zh": "点按允许或拒绝"
+     }
+    },
+    {
+     "name": "settings_agent_sign_biometric",
+     "en": "Fingerprint or screen lock",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "بصمة الإصبع أو قفل الشاشة",
+      "bn": "আঙুলের ছাপ বা স্ক্রিন লক",
+      "de": "Fingerabdruck oder Displaysperre",
+      "es": "Huella dactilar o bloqueo de pantalla",
+      "fr": "Empreinte digitale ou verrouillage de l\\'écran",
+      "hi": "फ़िंगरप्रिंट या स्क्रीन लॉक",
+      "ja": "指紋または画面ロック",
+      "ko": "지문 또는 화면 잠금",
+      "pt": "Impressão digital ou bloqueio de tela",
+      "ru": "Отпечаток пальца или блокировка экрана",
+      "sr": "Отисак прста или закључавање екрана",
+      "zh": "指纹或屏幕锁定"
+     }
+    },
+    {
+     "name": "settings_section_tunnels",
+     "en": "Tunnels",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "الأنفاق",
+      "bn": "টানেলস",
+      "de": "Tunnel",
+      "es": "Túneles",
+      "fr": "Tunnels",
+      "hi": "टनल्स",
+      "ja": "トンネル",
+      "ko": "터널",
+      "pt": "Túneis",
+      "ru": "Туннели",
+      "sr": "Тунели",
+      "zh": "隧道"
+     }
+    },
+    {
+     "name": "settings_manage_tunnels_title",
+     "en": "Manage tunnels",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "إدارة الأنفاق",
+      "bn": "টানেল পরিচালনা করুন",
+      "de": "Tunnel verwalten",
+      "es": "Gestionar túneles",
+      "fr": "Gérer les tunnels",
+      "hi": "टनल प्रबंधित करें",
+      "ja": "トンネルを管理",
+      "ko": "터널 관리",
+      "pt": "Gerenciar túneis",
+      "ru": "Управление туннелями",
+      "sr": "Управљање тунелима",
+      "zh": "管理隧道"
+     }
+    },
+    {
+     "name": "settings_manage_tunnels_subtitle",
+     "en": "Configure WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil, and stunnel (TLS) tunnels and local proxies",
+     "comment": "Offline user guide (#833)",
+     "args": [],
+     "t": {
+      "ar": "تهيئة أنفاق WireGuard وTailscale وNetBird وOpenVPN وAnyConnect وYggdrasil وstunnel (TLS) والوكلاء المحليين",
+      "bn": "WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil এবং stunnel (TLS) টানেল ও স্থানীয় প্রক্সি কনফিগার করুন",
+      "de": "WireGuard-, Tailscale-, NetBird-, OpenVPN-, AnyConnect-, Yggdrasil- und stunnel-(TLS-)Tunnel sowie lokale Proxys konfigurieren",
+      "es": "Configurar túneles WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil y stunnel (TLS) y proxies locales",
+      "fr": "Configurer les tunnels WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil et stunnel (TLS) ainsi que les proxys locaux",
+      "hi": "WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil और stunnel (TLS) टनल तथा स्थानीय प्रॉक्सी कॉन्फ़िगर करें",
+      "ja": "WireGuard、Tailscale、NetBird、OpenVPN、AnyConnect、Yggdrasil、stunnel (TLS) トンネルとローカルプロキシを設定",
+      "ko": "WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil, stunnel (TLS) 터널 및 로컬 프록시 구성",
+      "pt": "Configurar túneis WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil e stunnel (TLS) e proxies locais",
+      "ru": "Настройка туннелей WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil и stunnel (TLS), а также локальных прокси",
+      "sr": "Подешавање WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil и stunnel (TLS) тунела и локалних проксија",
+      "zh": "配置 WireGuard、Tailscale、NetBird、OpenVPN、AnyConnect、Yggdrasil 和 stunnel (TLS) 隧道及本地代理"
      }
     }
    ]
@@ -55745,6 +58598,606 @@
       "ru": "через %1$s",
       "sr": "на %1$s",
       "zh": "绑定 %1$s"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_help",
+     "en": "Connect to a server-side stunnel listener over TLS 1.2/1.3 with custom SNI, CA or SHA-256 certificate pinning, and TLS session resumption. Exposes a local SOCKS5 / HTTP proxy on 127.0.0.1 and routes Haven connection profiles without a native binary or system VPN.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "اتصل بمستمع stunnel على الخادم عبر TLS 1.2/1.3 مع SNI مخصّص، والتحقق من الشهادة أو تثبيت بصمة SHA-256، واستئناف جلسات TLS. يوفّر وكيل SOCKS5 / HTTP محلياً على 127.0.0.1 ويمرّر اتصالات Haven دون ملف ثنائي أصلي أو VPN على مستوى النظام.",
+      "bn": "কাস্টম SNI, CA বা SHA-256 সার্টিফিকেট পিনিং এবং TLS সেশন রিজাম্পশনসহ TLS 1.2/1.3 এর মাধ্যমে সার্ভার-সাইড stunnel লিসেনারে সংযুক্ত হন। কোনো নেটিভ বাইনারি বা সিস্টেম VPN ছাড়াই 127.0.0.1-এ লোকাল SOCKS5 / HTTP প্রক্সি চালু করে এবং Haven প্রোফাইল রাউট করে।",
+      "de": "Verbindet sich über TLS 1.2/1.3 mit einem serverseitigen stunnel-Listener – inklusive benutzerdefiniertem SNI, CA-Prüfung oder SHA-256-Zertifikats-Pinning und TLS-Session-Resumption. Stellt lokal auf 127.0.0.1 einen SOCKS5-/HTTP-Proxy bereit und routet Haven-Verbindungsprofile ohne natives Binary oder System-VPN.",
+      "es": "Conecta con un servidor stunnel mediante TLS 1.2/1.3 con SNI personalizado, validación por CA o fijación de certificado SHA-256 y reanudación de sesiones TLS. Expone un proxy local SOCKS5 / HTTP en 127.0.0.1 y enruta perfiles de Haven sin binario nativo ni VPN del sistema.",
+      "fr": "Connectez-vous à un serveur stunnel en TLS 1.2/1.3 avec SNI personnalisé, vérification par CA ou épinglage SHA-256 et reprise de session TLS. Expose un proxy local SOCKS5 / HTTP sur 127.0.0.1 et route les profils Haven sans binaire natif ni VPN système.",
+      "hi": "कस्टम SNI, CA या SHA-256 सर्टिफ़िकेट पिनिंग और TLS सेशन रिज़म्पशन के साथ TLS 1.2/1.3 पर सर्वर-साइड stunnel लिसनर से कनेक्ट करें। बिना नेटिव बाइनरी या सिस्टम VPN के 127.0.0.1 पर लोकल SOCKS5 / HTTP प्रॉक्सी चलाता है और Haven प्रोफ़ाइल रूट करता है।",
+      "ja": "カスタム SNI、CA 検証または SHA-256 証明書ピンニング、TLS セッション再開を備えた TLS 1.2/1.3 でサーバー側の stunnel リスナーに接続します。ネイティブバイナリやシステム VPN なしで 127.0.0.1 にローカル SOCKS5 / HTTP プロキシを公開し、Haven の接続プロファイルをルーティングします。",
+      "ko": "사용자 지정 SNI, CA 검증 또는 SHA-256 인증서 고정(피닝), TLS 세션 재개를 지원하는 TLS 1.2/1.3으로 서버 측 stunnel 리스너에 연결합니다. 네이티브 바이너리나 시스템 VPN 없이 127.0.0.1에 로컬 SOCKS5 / HTTP 프록시를 열고 Haven 연결 프로필을 라우팅합니다.",
+      "pt": "Conecte-se a um servidor stunnel via TLS 1.2/1.3 com SNI personalizado, validação por CA ou fixação de certificado SHA-256 e retomada de sessão TLS. Expõe um proxy local SOCKS5 / HTTP em 127.0.0.1 e roteia perfis de conexão do Haven sem binário nativo nem VPN do sistema.",
+      "ru": "Подключение к серверному stunnel по TLS 1.2/1.3 с пользовательским SNI, проверкой CA или привязкой отпечатка SHA-256 и возобновлением сессий TLS. Поднимает локальный прокси SOCKS5 / HTTP на 127.0.0.1 и маршрутизирует профили Haven без нативного бинарника и системного VPN.",
+      "sr": "Повежите се на серверски stunnel преко TLS 1.2/1.3 уз прилагођени SNI, проверу CA или везивање SHA-256 отиска сертификата и наставак TLS сесије. Отвара локални SOCKS5 / HTTP прокси на 127.0.0.1 и усмерава Haven профиле без изворног бинарног фајла или системског VPN-а.",
+      "zh": "通过 TLS 1.2/1.3 连接服务端 stunnel 监听端口，支持自定义 SNI、CA 验证或 SHA-256 证书固定以及 TLS 会话恢复。无需原生二进制文件或系统级 VPN，即可在 127.0.0.1 提供本地 SOCKS5 / HTTP 代理并转发 Haven 连接配置。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_server_label",
+     "en": "Server (host:port)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "الخادم (المضيف:المنفذ)",
+      "bn": "সার্ভার (host:port)",
+      "de": "Server (Host:Port)",
+      "es": "Servidor (host:puerto)",
+      "fr": "Serveur (hôte:port)",
+      "hi": "सर्वर (host:port)",
+      "ja": "サーバー (host:port)",
+      "ko": "서버 (host:port)",
+      "pt": "Servidor (host:porta)",
+      "ru": "Сервер (хост:порт)",
+      "sr": "Сервер (хост:порт)",
+      "zh": "服务器 (host:port)"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_server_help",
+     "en": "Remote stunnel endpoint, e.g. proxy.example.com:443 or 203.0.113.10:8443.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "عنوان stunnel البعيد، مثل proxy.example.com:443 أو 203.0.113.10:8443.",
+      "bn": "রিমোট stunnel এন্ডপয়েন্ট, যেমন proxy.example.com:443 বা 203.0.113.10:8443।",
+      "de": "Entfernter stunnel-Endpunkt, z. B. proxy.example.com:443 oder 203.0.113.10:8443.",
+      "es": "Destino stunnel remoto, p. ej. proxy.example.com:443 o 203.0.113.10:8443.",
+      "fr": "Point de terminaison stunnel distant, p. ex. proxy.example.com:443 ou 203.0.113.10:8443.",
+      "hi": "रिमोट stunnel एंडपॉइंट, जैसे proxy.example.com:443 या 203.0.113.10:8443।",
+      "ja": "リモートの stunnel エンドポイント（例: proxy.example.com:443 または 203.0.113.10:8443）。",
+      "ko": "원격 stunnel 엔드포인트 (예: proxy.example.com:443 또는 203.0.113.10:8443).",
+      "pt": "Endpoint stunnel remoto, ex.: proxy.example.com:443 ou 203.0.113.10:8443.",
+      "ru": "Удалённый адрес stunnel, например proxy.example.com:443 или 203.0.113.10:8443.",
+      "sr": "Удаљена stunnel адреса, нпр. proxy.example.com:443 или 203.0.113.10:8443.",
+      "zh": "远程 stunnel 地址，例如 proxy.example.com:443 或 203.0.113.10:8443。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_sni_label",
+     "en": "Custom SNI (optional)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "SNI مخصّص (اختياري)",
+      "bn": "কাস্টম SNI (ঐচ্ছিক)",
+      "de": "Benutzerdefinierter SNI (optional)",
+      "es": "SNI personalizado (opcional)",
+      "fr": "SNI personnalisé (optionnel)",
+      "hi": "कस्टम SNI (वैकल्पिक)",
+      "ja": "カスタム SNI（任意）",
+      "ko": "사용자 지정 SNI (선택)",
+      "pt": "SNI personalizado (opcional)",
+      "ru": "Пользовательский SNI (необязательно)",
+      "sr": "Прилагођени SNI (опционо)",
+      "zh": "自定义 SNI（可选）"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_sni_help",
+     "en": "TLS Server Name Indication sent in ClientHello. Leave blank to use the server hostname (or omit SNI for bare IP addresses).",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "اسم خادم TLS المرسل في ClientHello. اتركه فارغاً لاستخدام اسم مضيف الخادم (أو حذفه لعناوين IP المباشرة).",
+      "bn": "ClientHello-তে পাঠানো TLS Server Name Indication। সার্ভার হোস্টনেম ব্যবহার করতে খালি রাখুন (বা সরাসরি IP ঠিকানার ক্ষেত্রে বাদ দিন)।",
+      "de": "Im ClientHello gesendete TLS Server Name Indication. Leer lassen, um den Server-Hostnamen zu verwenden (bei reinen IP-Adressen wird kein SNI gesendet).",
+      "es": "Indicador de nombre de servidor TLS enviado en ClientHello. Déjalo vacío para usar el nombre del servidor (u omitirlo en direcciones IP literales).",
+      "fr": "Indication du nom de serveur TLS envoyée dans ClientHello. Laissez vide pour utiliser le nom d\\'hôte du serveur (ou l\\'omettre pour une adresse IP).",
+      "hi": "ClientHello में भेजा जाने वाला TLS Server Name Indication। सर्वर होस्टनेम के लिए खाली छोड़ें (या सीधे IP पते के लिए छोड़ दिया जाता है)।",
+      "ja": "ClientHello で送信する TLS Server Name Indication。空欄の場合はサーバーのホスト名を使用します（IP アドレス直接指定時は省略）。",
+      "ko": "ClientHello에 전송할 TLS Server Name Indication입니다. 비워 두면 서버 호스트 이름을 사용합니다(순수 IP 주소는 생략).",
+      "pt": "TLS Server Name Indication enviado no ClientHello. Deixe em branco para usar o hostname do servidor (ou omitir em IPs literais).",
+      "ru": "Имя сервера TLS (SNI) в ClientHello. Оставьте пустым, чтобы использовать имя хоста сервера (для IP-адресов не отправляется).",
+      "sr": "TLS Server Name Indication послат у ClientHello поруци. Оставите празно да се користи име сервера (или изостави за чисте IP адресе).",
+      "zh": "在 ClientHello 中发送的 TLS 服务器名称指示。留空则使用服务器主机名（纯 IP 地址自动省略 SNI）。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_check_host_label",
+     "en": "Certificate hostname (optional)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "اسم مضيف الشهادة (اختياري)",
+      "bn": "সার্টিফিকেট হোস্টনেম (ঐচ্ছিক)",
+      "de": "Zertifikats-Hostname (optional)",
+      "es": "Nombre de host del certificado (opcional)",
+      "fr": "Nom d\\'hôte du certificat (optionnel)",
+      "hi": "प्रमाणपत्र होस्टनाम (वैकल्पिक)",
+      "ja": "証明書のホスト名（任意）",
+      "ko": "인증서 호스트 이름 (선택)",
+      "pt": "Hostname do certificado (opcional)",
+      "ru": "Имя хоста сертификата (необязательно)",
+      "sr": "Име домаћина сертификата (опционо)",
+      "zh": "证书主机名（可选）"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_check_host_help",
+     "en": "Expected X.509 SAN/CN hostname (stunnel checkHost) when different from SNI. Leave blank to match SNI or server hostname.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "اسم مضيف X.509 SAN/CN المتوقع (stunnel checkHost) عندما يختلف عن SNI. اتركه فارغًا لمطابقة SNI أو اسم مضيف الخادم.",
+      "bn": "SNI থেকে আলাদা হলে প্রত্যাশিত X.509 SAN/CN হোস্টনেম (stunnel checkHost)। SNI বা সার্ভার হোস্টনেম মেলানোর জন্য খালি রাখুন।",
+      "de": "Erwarteter X.509-SAN/CN-Hostname (stunnel checkHost), falls abweichend vom SNI. Leer lassen, um SNI oder Server-Hostnamen zu prüfen.",
+      "es": "Nombre de host X.509 SAN/CN esperado (stunnel checkHost) cuando difiere del SNI. Déjelo vacío para usar el SNI o el host del servidor.",
+      "fr": "Nom d\\'hôte X.509 SAN/CN attendu (stunnel checkHost) lorsqu\\'il diffère du SNI. Laissez vide pour vérifier le SNI ou l\\'hôte du serveur.",
+      "hi": "SNI से भिन्न होने पर अपेक्षित X.509 SAN/CN होस्टनाम (stunnel checkHost)। SNI या सर्वर होस्टनाम से मिलान करने के लिए खाली छोड़ें।",
+      "ja": "SNI と異なる場合に検証する X.509 SAN/CN ホスト名（stunnel の checkHost）。空欄の場合は SNI またはサーバーのホスト名で検証します。",
+      "ko": "SNI와 다를 때 검증할 예상 X.509 SAN/CN 호스트 이름(stunnel checkHost)입니다. 비워 두면 SNI 또는 서버 호스트 이름과 대조합니다.",
+      "pt": "Hostname X.509 SAN/CN esperado (stunnel checkHost) quando diferente do SNI. Deixe em branco para usar o SNI ou o hostname do servidor.",
+      "ru": "Ожидаемое имя хоста X.509 SAN/CN (stunnel checkHost), если оно отличается от SNI. Оставьте пустым для проверки по SNI или имени сервера.",
+      "sr": "Очекивано X.509 SAN/CN име домаћина (stunnel checkHost) када се разликује од SNI-ја. Оставите празно за проверу према SNI-ју или имену сервера.",
+      "zh": "当与 SNI 不同时用于校验的 X.509 SAN/CN 主机名（对应 stunnel checkHost）。留空则默认按 SNI 或服务器主机名校验。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_upstream_label",
+     "en": "Upstream service behind stunnel",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "الخدمة الخلفية وراء stunnel",
+      "bn": "stunnel-এর পেছনের আপস্ট্রিম সার্ভিস",
+      "de": "Dienst hinter stunnel",
+      "es": "Servicio detrás de stunnel",
+      "fr": "Service en amont derrière stunnel",
+      "hi": "stunnel के पीछे अपस्ट्रीम सेवा",
+      "ja": "stunnel 背後の上流サービス",
+      "ko": "stunnel 뒤의 업스트림 서비스",
+      "pt": "Serviço atrás do stunnel",
+      "ru": "Сервис за stunnel",
+      "sr": "Сервис иза stunnel-а",
+      "zh": "stunnel 后端上游服务"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_upstream_socks5",
+     "en": "SOCKS5 proxy (protocol = socks / dante / microsocks)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "وكيل SOCKS5 (protocol = socks / dante / microsocks)",
+      "bn": "SOCKS5 প্রক্সি (protocol = socks / dante / microsocks)",
+      "de": "SOCKS5-Proxy (protocol = socks / dante / microsocks)",
+      "es": "Proxy SOCKS5 (protocol = socks / dante / microsocks)",
+      "fr": "Proxy SOCKS5 (protocol = socks / dante / microsocks)",
+      "hi": "SOCKS5 प्रॉक्सी (protocol = socks / dante / microsocks)",
+      "ja": "SOCKS5 プロキシ (protocol = socks / dante / microsocks)",
+      "ko": "SOCKS5 프록시 (protocol = socks / dante / microsocks)",
+      "pt": "Proxy SOCKS5 (protocol = socks / dante / microsocks)",
+      "ru": "Прокси SOCKS5 (protocol = socks / dante / microsocks)",
+      "sr": "SOCKS5 прокси (protocol = socks / dante / microsocks)",
+      "zh": "SOCKS5 代理 (protocol = socks / dante / microsocks)"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_upstream_http",
+     "en": "HTTP proxy (Squid / Tinyproxy / HTTP CONNECT)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "وكيل HTTP (Squid / Tinyproxy / HTTP CONNECT)",
+      "bn": "HTTP প্রক্সি (Squid / Tinyproxy / HTTP CONNECT)",
+      "de": "HTTP-Proxy (Squid / Tinyproxy / HTTP CONNECT)",
+      "es": "Proxy HTTP (Squid / Tinyproxy / HTTP CONNECT)",
+      "fr": "Proxy HTTP (Squid / Tinyproxy / HTTP CONNECT)",
+      "hi": "HTTP प्रॉक्सी (Squid / Tinyproxy / HTTP CONNECT)",
+      "ja": "HTTP プロキシ (Squid / Tinyproxy / HTTP CONNECT)",
+      "ko": "HTTP 프록시 (Squid / Tinyproxy / HTTP CONNECT)",
+      "pt": "Proxy HTTP (Squid / Tinyproxy / HTTP CONNECT)",
+      "ru": "HTTP-прокси (Squid / Tinyproxy / HTTP CONNECT)",
+      "sr": "HTTP прокси (Squid / Tinyproxy / HTTP CONNECT)",
+      "zh": "HTTP 代理 (Squid / Tinyproxy / HTTP CONNECT)"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_upstream_raw",
+     "en": "Raw TCP (fixed service, e.g. sshd)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "TCP خام (خدمة ثابتة، مثل sshd)",
+      "bn": "Raw TCP (নির্দিষ্ট সার্ভিস, যেমন sshd)",
+      "de": "Raw TCP (fester Dienst, z. B. sshd)",
+      "es": "TCP puro (servicio fijo, p. ej. sshd)",
+      "fr": "TCP brut (service fixe, p. ex. sshd)",
+      "hi": "Raw TCP (निश्चित सेवा, जैसे sshd)",
+      "ja": "Raw TCP（固定サービス、例: sshd）",
+      "ko": "Raw TCP (고정 서비스, 예: sshd)",
+      "pt": "TCP bruto (serviço fixo, ex.: sshd)",
+      "ru": "Чистый TCP (фиксированный сервис, напр. sshd)",
+      "sr": "Сирови TCP (фиксни сервис, нпр. sshd)",
+      "zh": "原始 TCP（固定服务，如 sshd）"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_upstream_help",
+     "en": "In SOCKS5 and HTTP proxy modes, Haven\\'s local 127.0.0.1 listener accepts both SOCKS5 and HTTP proxy traffic on the same port.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "في وضعي SOCKS5 ووكيل HTTP، يقبل مستمع Haven المحلي على 127.0.0.1 كلاً من حركة SOCKS5 ووكيل HTTP على المنفذ نفسه.",
+      "bn": "SOCKS5 ও HTTP প্রক্সি মোডে Haven-এর লোকাল 127.0.0.1 লিসেনার একই পোর্টে SOCKS5 এবং HTTP প্রক্সি ট্রাফিক উভয়ই গ্রহণ করে।",
+      "de": "Im SOCKS5- und HTTP-Proxy-Modus akzeptiert Havens lokaler Listener auf 127.0.0.1 sowohl SOCKS5- als auch HTTP-Proxy-Verkehr auf demselben Port.",
+      "es": "En los modos SOCKS5 y proxy HTTP, el puerto local 127.0.0.1 de Haven acepta tráfico SOCKS5 y proxy HTTP simultáneamente.",
+      "fr": "En mode SOCKS5 ou proxy HTTP, l\\'écouteur local 127.0.0.1 de Haven accepte à la fois le trafic SOCKS5 et proxy HTTP sur le même port.",
+      "hi": "SOCKS5 और HTTP प्रॉक्सी मोड में Haven का लोकल 127.0.0.1 लिसनर एक ही पोर्ट पर SOCKS5 और HTTP प्रॉक्सी दोनों ट्रैफ़िक स्वीकार करता है।",
+      "ja": "SOCKS5 および HTTP プロキシモードでは、Haven のローカル 127.0.0.1 リスナーは同じポートで SOCKS5 と HTTP プロキシの両方の通信を受け付けます。",
+      "ko": "SOCKS5 및 HTTP 프록시 모드에서는 Haven의 로컬 127.0.0.1 리스너가 동일한 포트에서 SOCKS5와 HTTP 프록시 트래픽을 모두 처리합니다.",
+      "pt": "Nos modos SOCKS5 e proxy HTTP, a porta local 127.0.0.1 do Haven aceita tráfego SOCKS5 e proxy HTTP na mesma porta.",
+      "ru": "В режимах SOCKS5 и HTTP-прокси локальный порт 127.0.0.1 в Haven принимает как SOCKS5, так и HTTP-прокси трафик на одном порту.",
+      "sr": "У SOCKS5 и HTTP прокси режимима, локални 127.0.0.1 порт у Haven-у прихвата и SOCKS5 и HTTP прокси саобраћај на истом порту.",
+      "zh": "在 SOCKS5 与 HTTP 代理模式下，Haven 的本地 127.0.0.1 监听端口可在同一端口同时接收 SOCKS5 和 HTTP 代理流量。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_local_port_label",
+     "en": "Local listen port (optional)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "منفذ الاستماع المحلي (اختياري)",
+      "bn": "লোকাল লিসেন পোর্ট (ঐচ্ছিক)",
+      "de": "Lokaler Port (optional)",
+      "es": "Puerto local de escucha (opcional)",
+      "fr": "Port d\\'écoute local (optionnel)",
+      "hi": "लोकल लिसन पोर्ट (वैकल्पिक)",
+      "ja": "ローカル待受ポート（任意）",
+      "ko": "로컬 수신 포트 (선택)",
+      "pt": "Porta local de escuta (opcional)",
+      "ru": "Локальный порт (необязательно)",
+      "sr": "Локални порт за слушање (опционо)",
+      "zh": "本地监听端口（可选）"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_local_port_help",
+     "en": "Fixed port on 127.0.0.1 (e.g. 1080 or 8080). Leave blank or 0 for an automatic port.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "منفذ ثابت على 127.0.0.1 (مثل 1080 أو 8080). اتركه فارغاً أو 0 لاختيار منفذ تلقائي.",
+      "bn": "127.0.0.1-এ নির্দিষ্ট পোর্ট (যেমন 1080 বা 8080)। স্বয়ংক্রিয় পোর্টের জন্য খালি বা 0 রাখুন।",
+      "de": "Fester Port auf 127.0.0.1 (z. B. 1080 oder 8080). Leer lassen oder 0 für automatische Portwahl.",
+      "es": "Puerto fijo en 127.0.0.1 (p. ej. 1080 u 8080). Déjalo vacío o en 0 para asignar uno automático.",
+      "fr": "Port fixe sur 127.0.0.1 (p. ex. 1080 ou 8080). Laissez vide ou à 0 pour un port automatique.",
+      "hi": "127.0.0.1 पर निश्चित पोर्ट (जैसे 1080 या 8080)। स्वचालित पोर्ट के लिए खाली या 0 छोड़ें।",
+      "ja": "127.0.0.1 上の固定ポート（例: 1080 や 8080）。空欄または 0 で自動割り当てになります。",
+      "ko": "127.0.0.1의 고정 포트(예: 1080 또는 8080). 자동 포트를 사용하려면 비워 두거나 0으로 두세요.",
+      "pt": "Porta fixa em 127.0.0.1 (ex.: 1080 ou 8080). Deixe em branco ou 0 para porta automática.",
+      "ru": "Фиксированный порт на 127.0.0.1 (например, 1080 или 8080). Оставьте пустым или 0 для автовыбора.",
+      "sr": "Фиксни порт на 127.0.0.1 (нпр. 1080 или 8080). Оставите празно или 0 за аутоматски порт.",
+      "zh": "127.0.0.1 上的固定端口（如 1080 或 8080）。留空或填 0 则自动分配端口。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_trust_label",
+     "en": "Certificate verification",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "التحقق من الشهادة",
+      "bn": "সার্টিফিকেট যাচাইকরণ",
+      "de": "Zertifikatsprüfung",
+      "es": "Verificación del certificado",
+      "fr": "Vérification du certificat",
+      "hi": "सर्टिफ़िकेट सत्यापन",
+      "ja": "証明書の検証",
+      "ko": "인증서 검증",
+      "pt": "Verificação de certificado",
+      "ru": "Проверка сертификата",
+      "sr": "Провера сертификата",
+      "zh": "证书验证方式"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_trust_system",
+     "en": "System trusted CAs",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "جهات تصديق النظام الموثوقة",
+      "bn": "সিস্টেমের বিশ্বস্ত CA",
+      "de": "Vertrauenswürdige System-CAs",
+      "es": "CA de confianza del sistema",
+      "fr": "Autorités de certification du système",
+      "hi": "सिस्टम के विश्वसनीय CA",
+      "ja": "システムの信頼済み CA",
+      "ko": "시스템 신뢰 CA",
+      "pt": "CAs confiáveis do sistema",
+      "ru": "Доверенные CA системы",
+      "sr": "Системски поуздани CA",
+      "zh": "系统受信任 CA"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_trust_custom_ca",
+     "en": "Custom CA or self-signed PEM",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "CA مخصّص أو PEM موقّع ذاتياً",
+      "bn": "কাস্টম CA বা স্ব-স্বাক্ষরিত PEM",
+      "de": "Eigene CA oder selbstsigniertes PEM",
+      "es": "CA personalizada o PEM autofirmado",
+      "fr": "CA personnalisée ou PEM auto-signé",
+      "hi": "कस्टम CA या स्व-हस्ताक्षरित PEM",
+      "ja": "カスタム CA または自己署名 PEM",
+      "ko": "사용자 지정 CA 또는 자체 서명 PEM",
+      "pt": "CA personalizada ou PEM autoassinado",
+      "ru": "Свой CA или самоподписанный PEM",
+      "sr": "Прилагођени CA или самопотписани PEM",
+      "zh": "自定义 CA 或自签名 PEM"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_trust_pinned",
+     "en": "SHA-256 certificate pin",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "تثبيت بصمة شهادة SHA-256",
+      "bn": "SHA-256 সার্টিফিকেট পিন",
+      "de": "SHA-256-Zertifikats-Pin",
+      "es": "Pin de certificado SHA-256",
+      "fr": "Épinglage SHA-256 du certificat",
+      "hi": "SHA-256 सर्टिफ़िकेट पिन",
+      "ja": "SHA-256 証明書ピン",
+      "ko": "SHA-256 인증서 핀",
+      "pt": "Pin de certificado SHA-256",
+      "ru": "Привязка сертификата SHA-256",
+      "sr": "SHA-256 пин сертификата",
+      "zh": "SHA-256 证书指纹固定"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_ca_pem_label",
+     "en": "Trusted CA or self-signed certificate (PEM)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "جهة تصديق موثوقة أو شهادة موقّعة ذاتياً (PEM)",
+      "bn": "বিশ্বস্ত CA বা স্ব-স্বাক্ষরিত সার্টিফিকেট (PEM)",
+      "de": "Vertrauenswürdige CA oder selbstsigniertes Zertifikat (PEM)",
+      "es": "CA de confianza o certificado autofirmado (PEM)",
+      "fr": "CA de confiance ou certificat auto-signé (PEM)",
+      "hi": "विश्वसनीय CA या स्व-हस्ताक्षरित सर्टिफ़िकेट (PEM)",
+      "ja": "信頼する CA または自己署名証明書 (PEM)",
+      "ko": "신뢰할 CA 또는 자체 서명 인증서 (PEM)",
+      "pt": "CA confiável ou certificado autoassinado (PEM)",
+      "ru": "Доверенный CA или самоподписанный сертификат (PEM)",
+      "sr": "Поуздани CA или самопотписани сертификат (PEM)",
+      "zh": "受信任 CA 或自签名证书 (PEM)"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_load_ca_file",
+     "en": "Load PEM certificate…",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "تحميل شهادة PEM…",
+      "bn": "PEM সার্টিফিকেট লোড করুন…",
+      "de": "PEM-Zertifikat laden…",
+      "es": "Cargar certificado PEM…",
+      "fr": "Charger un certificat PEM…",
+      "hi": "PEM सर्टिफ़िकेट लोड करें…",
+      "ja": "PEM 証明書を読み込む…",
+      "ko": "PEM 인증서 불러오기…",
+      "pt": "Carregar certificado PEM…",
+      "ru": "Загрузить PEM-сертификат…",
+      "sr": "Учитај PEM сертификат…",
+      "zh": "加载 PEM 证书…"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_verify_host_label",
+     "en": "Verify certificate hostname",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "التحقق من اسم مضيف الشهادة",
+      "bn": "সার্টিফিকেট হোস্টনেম যাচাই করুন",
+      "de": "Zertifikats-Hostnamen prüfen",
+      "es": "Verificar nombre de host del certificado",
+      "fr": "Vérifier le nom d\\'hôte du certificat",
+      "hi": "सर्टिफ़िकेट होस्टनेम सत्यापित करें",
+      "ja": "証明書のホスト名を検証",
+      "ko": "인증서 호스트 이름 확인",
+      "pt": "Verificar hostname do certificado",
+      "ru": "Проверять имя хоста в сертификате",
+      "sr": "Провери име хоста у сертификату",
+      "zh": "验证证书主机名"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_verify_host_help",
+     "en": "Match certificate SAN/CN against Custom SNI (or Server when SNI is blank). Turn off only for self-signed certificates with an unrelated CN.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "مطابقة SAN/CN في الشهادة مع SNI المخصّص (أو الخادم عند ترك SNI فارغاً). أوقف هذا فقط للشهادات الموقّعة ذاتياً ذات CN مختلف.",
+      "bn": "কাস্টম SNI (বা SNI খালি থাকলে সার্ভার)-এর সাথে সার্টিফিকেটের SAN/CN মিলিয়ে দেখুন। কেবল ভিন্ন CN-যুক্ত স্ব-স্বাক্ষরিত সার্টিফিকেটের জন্য বন্ধ করুন।",
+      "de": "Prüft SAN/CN des Zertifikats gegen den benutzerdefinierten SNI (bzw. den Server, wenn SNI leer ist). Nur bei selbstsignierten Zertifikaten mit abweichendem CN deaktivieren.",
+      "es": "Compara SAN/CN del certificado con el SNI personalizado (o el servidor si SNI está vacío). Desactívalo solo para certificados autofirmados con otro CN.",
+      "fr": "Compare le SAN/CN du certificat au SNI personnalisé (ou au serveur si le SNI est vide). Désactivez uniquement pour un certificat auto-signé dont le CN diffère.",
+      "hi": "सर्टिफ़िकेट SAN/CN को कस्टम SNI (या SNI खाली होने पर सर्वर) से मिलाएँ। केवल अलग CN वाले स्व-हस्ताक्षरित सर्टिफ़िकेट के लिए बंद करें।",
+      "ja": "証明書の SAN/CN をカスタム SNI（空欄時はサーバー名）と照合します。無関係な CN を持つ自己署名証明書の場合のみオフにしてください。",
+      "ko": "인증서 SAN/CN을 사용자 지정 SNI(비어 있으면 서버)와 대조합니다. 다른 CN을 가진 자체 서명 인증서에만 끄세요.",
+      "pt": "Compara o SAN/CN do certificado com o SNI personalizado (ou o servidor se o SNI estiver vazio). Desative apenas para certificados autoassinados com outro CN.",
+      "ru": "Сверять SAN/CN сертификата с пользовательским SNI (или адресом сервера, если SNI пуст). Отключайте только для самоподписанных сертификатов с другим CN.",
+      "sr": "Упореди SAN/CN сертификата са прилагођеним SNI-јем (или сервером када је SNI празан). Искључите само за самопотписане сертификате са другачијим CN-ом.",
+      "zh": "将证书 SAN/CN 与自定义 SNI（SNI 为空时为服务器主机名）进行匹配。仅在自签名证书 CN 不一致时关闭。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_pin_label",
+     "en": "Certificate SHA-256 pin",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "بصمة شهادة SHA-256",
+      "bn": "সার্টিফিকেট SHA-256 পিন",
+      "de": "SHA-256-Zertifikats-Pin",
+      "es": "Pin SHA-256 del certificado",
+      "fr": "Empreinte SHA-256 du certificat",
+      "hi": "सर्टिफ़िकेट SHA-256 पिन",
+      "ja": "証明書 SHA-256 ピン",
+      "ko": "인증서 SHA-256 핀",
+      "pt": "Pin SHA-256 do certificado",
+      "ru": "SHA-256 отпечаток сертификата",
+      "sr": "SHA-256 пин сертификата",
+      "zh": "证书 SHA-256 指纹"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_pin_optional_label",
+     "en": "Certificate SHA-256 pin (optional)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "بصمة شهادة SHA-256 (اختياري)",
+      "bn": "সার্টিফিকেট SHA-256 পিন (ঐচ্ছিক)",
+      "de": "SHA-256-Zertifikats-Pin (optional)",
+      "es": "Pin SHA-256 del certificado (opcional)",
+      "fr": "Empreinte SHA-256 du certificat (optionnel)",
+      "hi": "सर्टिफ़िकेट SHA-256 पिन (वैकल्पिक)",
+      "ja": "証明書 SHA-256 ピン（任意）",
+      "ko": "인증서 SHA-256 핀 (선택)",
+      "pt": "Pin SHA-256 do certificado (opcional)",
+      "ru": "SHA-256 отпечаток сертификата (необязательно)",
+      "sr": "SHA-256 пин сертификата (опционо)",
+      "zh": "证书 SHA-256 指纹（可选）"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_pin_help",
+     "en": "64-character SHA-256 hex fingerprint (colons allowed) or pin-sha256:… SPKI hash.",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "بصمة SHA-256 سداسية عشرية من 64 حرفاً (يُسمح بالنقطتين) أو تجزئة SPKI بصيغة pin-sha256:….",
+      "bn": "64-অক্ষরের SHA-256 হেক্স ফিঙ্গারপ্রিন্ট (কোলন অনুমোদিত) অথবা pin-sha256:… SPKI হ্যাশ।",
+      "de": "64-stelliger SHA-256-Hex-Fingerabdruck (Doppelpunkte erlaubt) oder pin-sha256:… SPKI-Hash.",
+      "es": "Huella hexadecimal SHA-256 de 64 caracteres (se permiten dos puntos) o hash SPKI pin-sha256:….",
+      "fr": "Empreinte hexadécimale SHA-256 de 64 caractères (deux-points acceptés) ou hachage SPKI pin-sha256:….",
+      "hi": "64-वर्णों का SHA-256 हेक्स फ़िंगरप्रिंट (कोलन मान्य) या pin-sha256:… SPKI हैश।",
+      "ja": "64 文字の SHA-256 16進フィンガープリント（コロン区切り可）または pin-sha256:… SPKI ハッシュ。",
+      "ko": "64자리 SHA-256 16진수 지문(콜론 허용) 또는 pin-sha256:… SPKI 해시.",
+      "pt": "Impressão digital hexadecimal SHA-256 de 64 caracteres (dois-pontos permitidos) ou hash SPKI pin-sha256:….",
+      "ru": "64-символьный шестнадцатеричный отпечаток SHA-256 (можно с двоеточиями) или SPKI-хеш pin-sha256:….",
+      "sr": "SHA-256 хексадецимални отисак од 64 знака (двотачке су дозвољене) или pin-sha256:… SPKI хеш.",
+      "zh": "64 位十六进制 SHA-256 指纹（允许冒号分隔）或 pin-sha256:… SPKI 哈希。"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_fetch_pin",
+     "en": "Fetch &amp; pin cert",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "جلب الشهادة وتثبيتها",
+      "bn": "সার্টিফিকেট এনে পিন করুন",
+      "de": "Zertifikat abrufen &amp; pinnen",
+      "es": "Obtener y fijar cert.",
+      "fr": "Récupérer et épingler",
+      "hi": "सर्टिफ़िकेट लाएँ और पिन करें",
+      "ja": "証明書を取得してピン留め",
+      "ko": "인증서 가져오기 및 고정",
+      "pt": "Obter e fixar cert.",
+      "ru": "Получить и закрепить",
+      "sr": "Преузми и закачи серт.",
+      "zh": "获取并固定证书"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_test",
+     "en": "Test TLS",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "اختبار TLS",
+      "bn": "TLS পরীক্ষা করুন",
+      "de": "TLS testen",
+      "es": "Probar TLS",
+      "fr": "Tester TLS",
+      "hi": "TLS जाँचें",
+      "ja": "TLS テスト",
+      "ko": "TLS 테스트",
+      "pt": "Testar TLS",
+      "ru": "Проверить TLS",
+      "sr": "Тестирај TLS",
+      "zh": "测试 TLS"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_testing",
+     "en": "Testing TLS…",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "جارٍ اختبار TLS…",
+      "bn": "TLS পরীক্ষা হচ্ছে…",
+      "de": "Teste TLS…",
+      "es": "Probando TLS…",
+      "fr": "Test TLS…",
+      "hi": "TLS जाँचा जा रहा है…",
+      "ja": "TLS をテスト中…",
+      "ko": "TLS 테스트 중…",
+      "pt": "Testando TLS…",
+      "ru": "Проверка TLS…",
+      "sr": "Тестирање TLS-а…",
+      "zh": "正在测试 TLS…"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_proxy_user_label",
+     "en": "Upstream proxy username (optional)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "اسم مستخدم الوكيل الخلفي (اختياري)",
+      "bn": "আপস্ট্রিম প্রক্সি ইউজারনেম (ঐচ্ছিক)",
+      "de": "Upstream-Proxy-Benutzername (optional)",
+      "es": "Usuario del proxy remoto (opcional)",
+      "fr": "Nom d\\'utilisateur du proxy amont (optionnel)",
+      "hi": "अपस्ट्रीम प्रॉक्सी यूज़रनेम (वैकल्पिक)",
+      "ja": "上流プロキシのユーザー名（任意）",
+      "ko": "업스트림 프록시 사용자 이름 (선택)",
+      "pt": "Usuário do proxy remoto (opcional)",
+      "ru": "Имя пользователя прокси (необязательно)",
+      "sr": "Корисничко име удаљеног проксија (опционо)",
+      "zh": "上游代理用户名（可选）"
+     }
+    },
+    {
+     "name": "tunnel_stunnel_proxy_pass_label",
+     "en": "Upstream proxy password (optional)",
+     "comment": "stunnel (TLS) client tunnel (#937)",
+     "args": [],
+     "t": {
+      "ar": "كلمة مرور الوكيل الخلفي (اختياري)",
+      "bn": "আপস্ট্রিম প্রক্সি পাসওয়ার্ড (ঐচ্ছিক)",
+      "de": "Upstream-Proxy-Passwort (optional)",
+      "es": "Contraseña del proxy remoto (opcional)",
+      "fr": "Mot de passe du proxy amont (optionnel)",
+      "hi": "अपस्ट्रीम प्रॉक्सी पासवर्ड (वैकल्पिक)",
+      "ja": "上流プロキシのパスワード（任意）",
+      "ko": "업스트림 프록시 비밀번호 (선택)",
+      "pt": "Senha do proxy remoto (opcional)",
+      "ru": "Пароль прокси (необязательно)",
+      "sr": "Лозинка удаљеног проксија (опционо)",
+      "zh": "上游代理密码（可选）"
      }
     }
    ]

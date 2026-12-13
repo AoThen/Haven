@@ -8,13 +8,14 @@ plugins {
 android {
     namespace = "sh.haven.app"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "sh.haven.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1020
-        versionName = "6.0.2"
+        versionCode = 1059
+        versionName = "6.0.41"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

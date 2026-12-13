@@ -178,6 +178,37 @@ private fun wrapRootLaunchInInitMountNamespace(
         "else echo $nsNotice >&2; $launchStep; fi"
 }
 
+private fun buildBashPromptEnvSetup(
+    colorPrompt: Boolean,
+    customPs1: String?,
+): String {
+    val bashPromptCommand =
+        "_he=\$?; shopt -s checkwinsize 2>/dev/null; " +
+            "if [ \"\$_he\" -ne 0 ]; then _haven_ec=\"[\$_he] \"; else _haven_ec=\"\"; fi; " +
+            "_hc_c=\${COLUMNS:-}; " +
+            "[ -z \"\$_hc_c\" ] && _hc_c=\$(stty size 2>/dev/null | { read _ _w && printf %s \"\$_w\"; }); " +
+            "[ \"\${_hc_c:-0}\" -ge 1 ] && [ \"\${_hc_c:-0}\" -le 500 ] 2>/dev/null && " +
+            "printf '%*s\\r\\033[K' \"\$_hc_c\" \"\"; " +
+            "(exit \$_he)"
+    val effectiveCustomPs1 = customPs1?.takeIf { it.isNotEmpty() }
+    val ps1Setup = when {
+        effectiveCustomPs1 != null -> "export PS1=${shSingleQuote(effectiveCustomPs1)}; "
+        colorPrompt -> {
+            val rootPs1 = """\[\e[1;33m\]${'$'}{_haven_ec}\[\e[1;31m\]${'$'}{USER}@${'$'}{HOSTNAME}\[\e[0m\]:\[\e[1;34m\]${'$'}{PWD:-?}\[\e[0m\] # """
+            val userPs1 = """\[\e[1;33m\]${'$'}{_haven_ec}\[\e[1;32m\]${'$'}{USER}@${'$'}{HOSTNAME}\[\e[0m\]:\[\e[1;34m\]${'$'}{PWD:-?}\[\e[0m\] \$ """
+            ": \"\${HOSTNAME:=\$(getprop ro.product.device 2>/dev/null)}\"; " +
+                ": \"\${HOSTNAME:=android}\"; " +
+                ": \"\${USER:=\$(id -un 2>/dev/null || echo shell)}\"; " +
+                "export HOSTNAME USER; " +
+                "if [ \"\${USER_ID:-\$(id -u 2>/dev/null || echo 1)}\" -eq 0 ] 2>/dev/null; then " +
+                "export PS1=${shSingleQuote(rootPs1)}; " +
+                "else export PS1=${shSingleQuote(userPs1)}; fi; "
+        }
+        else -> ""
+    }
+    return "export PROMPT_COMMAND=${shSingleQuote(bashPromptCommand)}; $ps1Setup"
+}
+
 internal fun buildAndroidShellInvocation(
     defaultHomeDir: String,
     startAsRoot: Boolean = false,
@@ -233,10 +264,11 @@ internal fun buildAndroidShellInvocation(
         val nonMkshPs1 = customPs1?.takeIf { it.isNotEmpty() }
             ?.let { "export PS1=${shSingleQuote(it)}; " }
             .orEmpty()
+        val bashPromptSetup = buildBashPromptEnvSetup(colorPrompt = colorPrompt, customPs1 = customPs1)
         "cd '$escapedDir' 2>/dev/null; " +
             "_haven_sh=\$(command -v $qCustom 2>/dev/null || true); " +
             "if [ -n \"\$_haven_sh\" ] && [ -x \"\$_haven_sh\" ]; then " +
-            "case \"\${_haven_sh##*/}\" in sh|mksh) $mkshEnvSetup;; *) unset ENV; $nonMkshPs1;; esac; " +
+            "case \"\${_haven_sh##*/}\" in sh|mksh) $mkshEnvSetup;; *bash*) unset ENV; $bashPromptSetup;; *) unset ENV; $nonMkshPs1;; esac; " +
             "export SHELL=\"\$_haven_sh\"; exec \"\$_haven_sh\" -l; " +
             "else echo $customNotice >&2; ${mkshEnvSetup}export SHELL='$escapedFallback'; exec '$escapedFallback' -l; fi"
     }
@@ -474,6 +506,84 @@ class LocalSessionManager @Inject constructor(
     }
 
     /**
+     * Find or seed the canonical unpinned `LOCAL` carrier profile for [shellMode]
+     * (never hijacking a distro-pinned PRoot profile, #863), and either reuse a
+     * connected session matching [ProotManager.activeDistroId] or register a new
+     * `CONNECTING` session ready for headless attachment (#555).
+     */
+    suspend fun resolveOrRegisterAgentShell(
+        connectionRepository: sh.haven.core.data.repository.ConnectionRepository,
+        shellMode: ConnectionProfile.LocalShellMode,
+        reuse: Boolean,
+        desktopEnv: Map<String, String>?,
+    ): Triple<ConnectionProfile, String, SessionState?> {
+        if (shellMode == ConnectionProfile.LocalShellMode.SHIZUKU) ensureShizukuReady()
+        val defaultLabel = when (shellMode) {
+            ConnectionProfile.LocalShellMode.SHIZUKU -> "Shizuku Shell"
+            ConnectionProfile.LocalShellMode.ANDROID_SHELL -> "Android Shell"
+            ConnectionProfile.LocalShellMode.PROOT -> "Local Shell"
+        }
+        val candidates = connectionRepository.getAll().filter {
+            it.connectionType == "LOCAL" &&
+                it.resolvedLocalShellMode == shellMode &&
+                (shellMode != ConnectionProfile.LocalShellMode.PROOT || it.prootDistroId.isNullOrBlank())
+        }
+        val profile = candidates.firstOrNull { it.label == defaultLabel }
+            ?: candidates.firstOrNull()
+            ?: run {
+                val seeded = ConnectionProfile(
+                    label = defaultLabel,
+                    host = "localhost",
+                    username = "",
+                    port = 0,
+                    connectionType = "LOCAL",
+                    useAndroidShell = shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
+                    localShellMode = shellMode.name,
+                )
+                connectionRepository.save(seeded)
+                connectionRepository.getAll().firstOrNull {
+                    it.connectionType == "LOCAL" &&
+                        it.label == defaultLabel &&
+                        it.resolvedLocalShellMode == shellMode &&
+                        (shellMode != ConnectionProfile.LocalShellMode.PROOT || it.prootDistroId.isNullOrBlank())
+                } ?: seeded
+            }
+        val activeDistroId = prootManager.activeDistroId
+        val alive = if (reuse) {
+            getSessionsForProfile(profile.id).firstOrNull { session ->
+                session.status == SessionState.Status.CONNECTED &&
+                    (
+                        shellMode != ConnectionProfile.LocalShellMode.PROOT ||
+                            (session.prootDistroId ?: activeDistroId) == activeDistroId
+                        )
+            }
+        } else {
+            null
+        }
+        val sessionId = alive?.sessionId ?: run {
+            val sessionDistroId = if (shellMode == ConnectionProfile.LocalShellMode.PROOT) {
+                profile.prootDistroId ?: activeDistroId.takeIf { it.isNotBlank() }
+            } else {
+                profile.prootDistroId
+            }
+            registerSession(
+                profile.id,
+                profile.label,
+                shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
+                sessionDistroId,
+                desktopEnv = desktopEnv,
+                localShellMode = shellMode,
+                localShellRoot = profile.localShellRoot,
+                localWorkingDir = profile.localWorkingDir,
+                localColorPrompt = profile.localColorPrompt,
+                localCustomPs1 = profile.localCustomPs1,
+                localShellCommand = profile.localShellCommand,
+            )
+        }
+        return Triple(profile, sessionId, alive)
+    }
+
+    /**
      * Remove DISCONNECTED (process-exited) local sessions for [profileId] and
      * free their agent-scrollback rings. Live (CONNECTING / CONNECTED) sessions
      * are untouched. Called from [registerSession] so dead shells for the
@@ -572,6 +682,10 @@ class LocalSessionManager @Inject constructor(
         return if (!useAndroidShell && prootBinary != null && prootManager.isRootfsInstalledFor(targetDistro)) {
             // PRoot with the target distro's rootfs
             val rootfsDir = prootManager.rootfsDirFor(targetDistro)
+            Log.d(
+                TAG,
+                "Preparing guest session: distro=$targetDistro rootfs=${rootfsDir.name} active=${prootManager.activeDistroId}",
+            )
 
             // Android has no /etc/resolv.conf, so Haven owns the guest's. Rewrite it
             // on every launch from the configured DNS mode (#446) so changing the
@@ -631,6 +745,7 @@ class LocalSessionManager @Inject constructor(
                         addAll(customBinds)
                         add("${context.cacheDir.absolutePath}:/tmp")
                         addAll(prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false))
+                        addAll(prootManager.ociGuestBindArgs(rootfsDir, longForm = false))
                         prootManager.deviceModelDevicetreeBind()?.let(::add)
                         addAll(prootManager.androidSystemBindArgs(longForm = false))
                     },
@@ -650,6 +765,8 @@ class LocalSessionManager @Inject constructor(
                         add("XDG_CONFIG_HOME=${guestUser.home}/.config")
                         add("XDG_CACHE_HOME=${guestUser.home}/.cache")
                         add("${ShizukuBridgeProtocol.SOCKET_ENV_VAR}=${ShizukuBridgeProtocol.GUEST_SOCKET_PATH}")
+                        add("${OciBridgeProtocol.SOCKET_ENV_VAR}=${OciBridgeProtocol.GUEST_SOCKET_PATH}")
+                        add("${OciBridgeProtocol.DISTRO_ENV_VAR}=$targetDistro")
                         addAll(ProotManager.PROOT_SANDBOX_ENV)
                         tunnelEnv.forEach { (k, v) -> add("$k=$v") }
                     },
@@ -708,6 +825,7 @@ class LocalSessionManager @Inject constructor(
                 *customBinds,
                 "-b", "${context.cacheDir.absolutePath}:/tmp",
                 *prootManager.shizukuGuestBindArgs(rootfsDir, longForm = false),
+                *prootManager.ociGuestBindArgs(rootfsDir, longForm = false),
                 // #304: surface the device model at the devicetree path fastfetch reads.
                 *(prootManager.deviceModelDevicetreeBind()?.let { arrayOf("-b", it) } ?: emptyArray()),
                 // #304 part 2: optionally expose Android's system partitions (opt-in).
@@ -741,6 +859,8 @@ class LocalSessionManager @Inject constructor(
                 *tunnelEnv.map { (k, v) -> "$k=$v" }.toTypedArray(),
                 "PROOT_TMP_DIR=${context.cacheDir.absolutePath}",
                 "${ShizukuBridgeProtocol.SOCKET_ENV_VAR}=${ShizukuBridgeProtocol.GUEST_SOCKET_PATH}",
+                "${OciBridgeProtocol.SOCKET_ENV_VAR}=${OciBridgeProtocol.GUEST_SOCKET_PATH}",
+                "${OciBridgeProtocol.DISTRO_ENV_VAR}=$targetDistro",
                 "PROOT_LOADER=${java.io.File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so").absolutePath}",
                 "PROOT_L2S_DIR=${prootManager.l2sEnvValue(targetDistro)}",
             )

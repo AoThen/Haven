@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.CastConnected
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Close
@@ -78,6 +79,8 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -228,6 +231,7 @@ fun SftpScreen(
     val previewIsRemote by viewModel.previewIsRemote.collectAsState()
     val editorFile by viewModel.editorFile.collectAsState()
     val editorSaving by viewModel.editorSaving.collectAsState()
+    val archiveExtraction by viewModel.archiveExtraction.collectAsState()
     // Push system light/dark to the VM so the auto-switch pref resolves correctly.
     val systemIsDark = isSystemInDarkTheme()
     LaunchedEffect(systemIsDark) { viewModel.setSystemIsDark(systemIsDark) }
@@ -425,6 +429,24 @@ fun SftpScreen(
             onToggleWordWrap = { editorWordWrap = !editorWordWrap },
             onSave = { content -> viewModel.saveEditorContent(content) },
             onBack = { viewModel.closeEditor() },
+        )
+        return
+    }
+
+    // #959: the archive extraction overlay — same early-return full-screen
+    // swap as the editor above.
+    val archiveState = archiveExtraction
+    if (archiveState != null) {
+        androidx.activity.compose.BackHandler { viewModel.closeArchiveExtraction() }
+        sh.haven.feature.archive.ExtractScreen(
+            state = archiveState,
+            onBack = { viewModel.closeArchiveExtraction() },
+            onPasswordChange = { viewModel.onArchivePasswordChange(it) },
+            onEncodingChange = { viewModel.onArchiveEncodingChange(it) },
+            onExtract = { viewModel.extractArchive() },
+            onInstallGuestTools = { viewModel.installGuestArchiveTools() },
+            onOpenExtracted = { viewModel.openArchiveExtracted() },
+            onDismissFailure = { viewModel.dismissArchiveFailure() },
         )
         return
     }
@@ -1444,6 +1466,9 @@ fun SftpScreen(
                                 onOpenInImageTools = if (!entry.isDirectory && isImageFile(entry.name)) {
                                     { viewModel.openInImageTools(entry) }
                                 } else null,
+                                onExtractArchive = if (!entry.isDirectory && isArchiveFile(entry.name) && viewModel.isLocalProfile()) {
+                                    { viewModel.openArchiveExtraction(entry) }
+                                } else null,
                                 onEncrypt = if (!entry.isDirectory && !entry.name.endsWith(".age")) {
                                     { showEncryptSheet = entry }
                                 } else null,
@@ -2355,7 +2380,7 @@ private fun SyncDialog(
                             label = { Text(stringResource(R.string.sftp_saved_sync_label)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(savedExpanded) },
                             singleLine = true,
-                            modifier = Modifier.menuAnchor().fillMaxWidth(),
+                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
                         )
                         ExposedDropdownMenu(
                             expanded = savedExpanded,
@@ -2412,7 +2437,7 @@ private fun SyncDialog(
                             label = { Text(stringResource(R.string.sftp_destination)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(remoteExpanded) },
                             singleLine = true,
-                            modifier = Modifier.menuAnchor(),
+                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = remoteExpanded,
@@ -2752,6 +2777,7 @@ private fun FileListItem(
     onOpenInEditor: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
     onOpenInImageTools: (() -> Unit)? = null,
+    onExtractArchive: (() -> Unit)? = null,
     onEncrypt: (() -> Unit)? = null,
     onDecrypt: (() -> Unit)? = null,
 ) {
@@ -2936,6 +2962,13 @@ private fun FileListItem(
                     text = { Text(stringResource(sh.haven.feature.imagetools.R.string.imagetools_open)) },
                     leadingIcon = { Icon(Icons.Filled.Edit, null) },
                     onClick = { showMenu = false; onOpenInImageTools() },
+                )
+            }
+            if (onExtractArchive != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(sh.haven.feature.archive.R.string.archive_extract)) },
+                    leadingIcon = { Icon(Icons.Filled.Unarchive, null) },
+                    onClick = { showMenu = false; onExtractArchive() },
                 )
             }
             if (onMediaSheet != null) {
@@ -3432,6 +3465,18 @@ private val IMAGE_EXTENSIONS = setOf(
 private fun isImageFile(fileName: String): Boolean {
     val ext = fileName.substringAfterLast('.', "").lowercase()
     return ext in IMAGE_EXTENSIONS
+}
+
+private val ARCHIVE_EXTENSIONS = setOf("zip", "7z", "rar")
+
+/**
+ * #959: extension gate for the "Extract…" menu item. Case-insensitive; the
+ * authoritative format decision sniffs the file header when the item is
+ * tapped, so the listing itself does no per-row disk I/O.
+ */
+private fun isArchiveFile(fileName: String): Boolean {
+    val ext = fileName.substringAfterLast('.', "").lowercase()
+    return ext in ARCHIVE_EXTENSIONS
 }
 
 /**

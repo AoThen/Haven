@@ -133,49 +133,185 @@ class TerminalRecorder(
 }
 
 /**
- * Coalesces SSH/RNS data chunks into batched writes on the main thread.
+ * Frame-paced ring buffer between background PTY/SSH/RNS reader threads and
+ * [TerminalEmulator.writeInput] on the Android main thread (#928).
  *
- * Without this, every onDataReceived callback posts a separate message to
- * the main looper. During fast output this floods the queue and delays
- * resize/layout events. This class accumulates bytes in a lock-protected
- * buffer and only keeps one pending main-thread drain in flight at a time.
+ * 1. **Bounded per-frame drain**: each main-thread pass feeds at most
+ *    [maxBytesPerFrame] (`64 KiB`) and [maxSliceNanos] (`6 ms`) in
+ *    [maxBytesPerSlice] (`32 KiB`) chunks, then yields for `16 ms` so Compose
+ *    renders progressively at frame rate, touch/key input never hits Android's
+ *    5 s ANR window, and backgrounded tabs still drain without Choreographer.
+ * 2. **High-water backpressure**: background reader threads wait once buffered
+ *    bytes reach [highWaterBytes] (`256 KiB`) until [drain] drops below
+ *    [lowWaterBytes] (`128 KiB`) (or [close] runs), letting the kernel PTY slave
+ *    buffer / TCP window throttle local `cat` / `jq` bursts naturally instead of
+ *    accumulating unbounded megabytes on the heap.
  */
 internal class EmulatorWriteBuffer(
     private val emulator: () -> TerminalEmulator?,
     private val recorder: TerminalRecorder? = null,
-) {
-    private val lock = Any()
-    private var buffer = ByteArray(8192)
-    private var length = 0
+    private val maxBytesPerSlice: Int = DEFAULT_MAX_BYTES_PER_SLICE,
+    private val maxBytesPerFrame: Int = DEFAULT_MAX_BYTES_PER_FRAME,
+    private val maxSliceNanos: Long = DEFAULT_MAX_SLICE_NANOS,
+    private val highWaterBytes: Int = DEFAULT_HIGH_WATER_BYTES,
+    private val lowWaterBytes: Int = DEFAULT_LOW_WATER_BYTES,
+    private val isMainThread: () -> Boolean = {
+        android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+    },
+    private val scheduleImmediate: (Runnable) -> Unit = { mainHandler.post(it) },
+    private val scheduleNextFrame: (Runnable) -> Unit = { mainHandler.postDelayed(it, FRAME_PACING_MS) },
+    private val nanoTime: () -> Long = System::nanoTime,
+) : java.io.Closeable {
+    private val lock = Object()
+    private var ring = ByteArray(minOf(INITIAL_RING_BYTES, highWaterBytes.coerceAtLeast(1024)))
+    private var head = 0
+    private var tail = 0
+    private var size = 0
     private var drainScheduled = false
+    private var closed = false
+    private val sliceBuf = ByteArray(maxBytesPerSlice.coerceAtLeast(512))
+    private val drainRunnable = Runnable { drain() }
 
     fun append(data: ByteArray, offset: Int, len: Int) {
+        if (len <= 0) return
+        val onMain = isMainThread()
+        var pos = offset
+        var remaining = len
         synchronized(lock) {
-            if (length + len > buffer.size) {
-                buffer = buffer.copyOf(maxOf(buffer.size * 2, length + len))
-            }
-            System.arraycopy(data, offset, buffer, length, len)
-            length += len
-            if (!drainScheduled) {
-                drainScheduled = true
-                mainHandler.post(::drain)
+            while (remaining > 0 && !closed) {
+                if (!onMain && size >= highWaterBytes) {
+                    if (!drainScheduled) {
+                        drainScheduled = true
+                        scheduleImmediate(drainRunnable)
+                    }
+                    try {
+                        lock.wait(100L)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        return
+                    }
+                    continue
+                }
+                val chunk = if (onMain) {
+                    ensureCapacityLocked(size + remaining)
+                    remaining
+                } else {
+                    val room = (highWaterBytes - size).coerceAtLeast(1)
+                    val toWrite = minOf(remaining, room)
+                    ensureCapacityLocked(size + toWrite)
+                    toWrite
+                }
+                writeToRingLocked(data, pos, chunk)
+                pos += chunk
+                remaining -= chunk
+                if (!drainScheduled) {
+                    drainScheduled = true
+                    scheduleImmediate(drainRunnable)
+                }
             }
         }
     }
 
     private fun drain() {
-        val copy: ByteArray
-        val copyLen: Int
+        val startNs = nanoTime()
+        var consumedThisFrame = 0
+        while (true) {
+            val sliceLen: Int
+            synchronized(lock) {
+                if (closed || size == 0) {
+                    drainScheduled = false
+                    lock.notifyAll()
+                    return
+                }
+                val remainingFrameBudget = (maxBytesPerFrame - consumedThisFrame).coerceAtLeast(0)
+                if (consumedThisFrame > 0 && (remainingFrameBudget == 0 || nanoTime() - startNs >= maxSliceNanos)) {
+                    drainScheduled = true
+                    if (size <= lowWaterBytes) lock.notifyAll()
+                    scheduleNextFrame(drainRunnable)
+                    return
+                }
+                sliceLen = minOf(size, minOf(sliceBuf.size, remainingFrameBudget.coerceAtLeast(1)))
+                readFromRingLocked(sliceBuf, sliceLen)
+                if (size <= lowWaterBytes) {
+                    lock.notifyAll()
+                }
+            }
+            val em = runCatching { emulator() }.getOrNull()
+            if (em == null) {
+                synchronized(lock) {
+                    head = 0
+                    tail = 0
+                    size = 0
+                    drainScheduled = false
+                    lock.notifyAll()
+                }
+                return
+            }
+            recorder?.record(sliceBuf, 0, sliceLen)
+            em.writeInput(sliceBuf, 0, sliceLen)
+            consumedThisFrame += sliceLen
+        }
+    }
+
+    override fun close() {
         synchronized(lock) {
-            copyLen = length
-            copy = buffer.copyOf(copyLen)
-            length = 0
+            if (closed) return
+            closed = true
+            head = 0
+            tail = 0
+            size = 0
             drainScheduled = false
+            lock.notifyAll()
         }
-        if (copyLen > 0) {
-            recorder?.record(copy, 0, copyLen)
-            emulator()?.writeInput(copy, 0, copyLen)
+    }
+
+    internal fun bufferedBytesForTest(): Int = synchronized(lock) { size }
+
+    private fun ensureCapacityLocked(required: Int) {
+        if (required <= ring.size) return
+        var newCap = ring.size.coerceAtLeast(1024)
+        while (newCap < required) newCap *= 2
+        val grown = ByteArray(newCap)
+        if (size > 0) {
+            val first = minOf(size, ring.size - head)
+            System.arraycopy(ring, head, grown, 0, first)
+            if (size > first) {
+                System.arraycopy(ring, 0, grown, first, size - first)
+            }
         }
+        ring = grown
+        head = 0
+        tail = size
+    }
+
+    private fun writeToRingLocked(src: ByteArray, srcOff: Int, count: Int) {
+        val first = minOf(count, ring.size - tail)
+        System.arraycopy(src, srcOff, ring, tail, first)
+        if (count > first) {
+            System.arraycopy(src, srcOff + first, ring, 0, count - first)
+        }
+        tail = (tail + count) % ring.size
+        size += count
+    }
+
+    private fun readFromRingLocked(dst: ByteArray, count: Int) {
+        val first = minOf(count, ring.size - head)
+        System.arraycopy(ring, head, dst, 0, first)
+        if (count > first) {
+            System.arraycopy(ring, 0, dst, first, count - first)
+        }
+        head = (head + count) % ring.size
+        size -= count
+    }
+
+    companion object {
+        private const val INITIAL_RING_BYTES = 16 * 1024
+        private const val DEFAULT_MAX_BYTES_PER_SLICE = 32 * 1024
+        private const val DEFAULT_MAX_BYTES_PER_FRAME = 64 * 1024
+        private const val DEFAULT_MAX_SLICE_NANOS = 6_000_000L
+        private const val DEFAULT_HIGH_WATER_BYTES = 256 * 1024
+        private const val DEFAULT_LOW_WATER_BYTES = 128 * 1024
+        private const val FRAME_PACING_MS = 16L
     }
 }
 
@@ -191,45 +327,79 @@ internal fun normalizeCoalescedInput(buffer: List<Byte>): ByteArray {
     return buffer.toByteArray()
 }
 
+internal interface InputFlushScheduler {
+    fun schedule(runnable: Runnable)
+    fun cancel(runnable: Runnable)
+}
+
+private class MainLooperFlushScheduler : InputFlushScheduler {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    override fun schedule(runnable: Runnable) {
+        handler.removeCallbacks(runnable)
+        handler.post(runnable)
+    }
+
+    override fun cancel(runnable: Runnable) {
+        handler.removeCallbacks(runnable)
+    }
+}
+
 /**
- * Coalesces rapid single-byte inputs into one SSH write.
+ * Decide whether an input chunk should join the current coalescing batch.
+ *
+ * Single-byte inputs and non-ESC multi-byte UTF-8 characters (e.g. 2/3/4-byte
+ * CJK or Unicode codepoints emitted per-codepoint during IME commitText bursts)
+ * coalesce so a multi-line paste containing UTF-8 lands in one atomic PTY write
+ * instead of flushing mid-paste while Bash Readline restores kernel ECHO (#911).
+ * Multi-byte escape sequences (CSI/SS3 arrows, Alt-combos, etc., starting with
+ * 0x1B) still flush pending text and dispatch directly.
+ */
+internal fun shouldCoalesceInputChunk(data: ByteArray): Boolean =
+    data.isNotEmpty() && (data.size == 1 || data[0] != 0x1B.toByte())
+
+/**
+ * Coalesces rapid text inputs into one PTY/SSH write.
  *
  * A posted Runnable flushes after the current Handler message, so a
- * burst of 1-byte onKeyboardInput callbacks (IME paste iteration,
- * per-codepoint dispatch) becomes a single sink() call.
+ * burst of onKeyboardInput callbacks (IME paste iteration, per-codepoint
+ * dispatch including multi-byte UTF-8) becomes a single sink() call.
  *
  * Duplicate printable input is no longer guessed here. Gboard's
  * commitText+raw-key echo is dropped in ImeInputView where the
  * callback identity still exists.
  *
- * Multi-byte inputs (toolbar, escape sequences) bypass coalescing.
+ * Multi-byte escape sequences (toolbar, arrows, Alt-combos) bypass coalescing.
  */
-private class InputCoalescer(private val sink: (ByteArray) -> Unit) {
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+internal class InputCoalescer(
+    private val scheduler: InputFlushScheduler = MainLooperFlushScheduler(),
+    private val sink: (ByteArray) -> Unit,
+) {
     private val buffer = mutableListOf<Byte>()
 
     private val flushRunnable = Runnable { flush() }
 
     fun send(data: ByteArray) {
-        if (data.size != 1) {
-            // Multi-byte input (toolbar key combos, etc.) — flush pending then send directly
+        if (data.isEmpty()) return
+        if (!shouldCoalesceInputChunk(data)) {
+            // Multi-byte escape sequence (toolbar key combos, arrows, etc.) — flush pending then send directly
             flush()
             sink(data)
             return
         }
 
         synchronized(buffer) {
-            buffer.add(data[0])
+            for (b in data) {
+                buffer.add(b)
+            }
         }
 
-        // Post flush after the current message so a burst of 1-byte
-        // callbacks is written as one sink() call.
-        handler.removeCallbacks(flushRunnable)
-        handler.post(flushRunnable)
+        // Post flush after the current message so a burst of text callbacks
+        // (1-byte ASCII/CR + multi-byte UTF-8) is written as one sink() call.
+        scheduler.schedule(flushRunnable)
     }
 
     private fun flush() {
-        handler.removeCallbacks(flushRunnable)
+        scheduler.cancel(flushRunnable)
         val bytes: ByteArray
         synchronized(buffer) {
             if (buffer.isEmpty()) return
@@ -683,9 +853,17 @@ class TerminalViewModel @Inject constructor(
     }
 
     private val activeRecorders = mutableListOf<TerminalRecorder>()
+    private val activeWriteBuffers = java.util.concurrent.ConcurrentHashMap<String, EmulatorWriteBuffer>()
+
+    private fun registerWriteBuffer(sessionId: String, wb: EmulatorWriteBuffer): EmulatorWriteBuffer {
+        activeWriteBuffers.put(sessionId, wb)?.close()
+        return wb
+    }
 
     override fun onCleared() {
         super.onCleared()
+        activeWriteBuffers.values.forEach { it.close() }
+        activeWriteBuffers.clear()
         activeRecorders.forEach { it.close() }
         activeRecorders.clear()
         // Detach terminal sessions so they can be re-picked up by a new ViewModel.
@@ -1426,7 +1604,7 @@ class TerminalViewModel @Inject constructor(
             val tabLabel = generateTabLabel(session.label, session.profileId, currentTabs)
 
             lateinit var emulator: TerminalEmulator
-            val writeBuffer = EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId))
+            val writeBuffer = registerWriteBuffer(sessionId, EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId)))
             val mouseTracker = MouseModeTracker()
             val oscHandler = OscHandler()
             val cwdFlow = MutableStateFlow<String?>(null)
@@ -1511,7 +1689,7 @@ class TerminalViewModel @Inject constructor(
             val tabLabel = generateTabLabel(session.label, session.profileId, currentTabs, sessionName = profile?.lastSessionName)
 
             lateinit var emulator: TerminalEmulator
-            val writeBuffer = EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId))
+            val writeBuffer = registerWriteBuffer(sessionId, EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId)))
             val mouseTracker = MouseModeTracker()
             val sudoDetector = SudoPromptDetector()
             val oscHandler = OscHandler()
@@ -1698,7 +1876,7 @@ class TerminalViewModel @Inject constructor(
                 // handlers exist only so the agent's feed_terminal_output
                 // test tool still has a working pipeline on this tab.
                 val adoptedOscHandler = OscHandler()
-                val adoptedWriteBuffer = EmulatorWriteBuffer({ agentRegistryEntry.emulator })
+                val adoptedWriteBuffer = registerWriteBuffer(sessionId, EmulatorWriteBuffer({ agentRegistryEntry.emulator }))
                 val adoptedFeedOutput: (ByteArray, Int, Int) -> Unit = { data, offset, length ->
                     synchronized(adoptedOscHandler) {
                         adoptedOscHandler.process(data, offset, length)
@@ -1757,7 +1935,7 @@ class TerminalViewModel @Inject constructor(
                 val tabLabel = generateTabLabel(session.label, session.profileId, currentTabs)
 
                 lateinit var reEmulator: TerminalEmulator
-                val reWriteBuffer = EmulatorWriteBuffer({ reEmulator }, createRecorderIfEnabled(sessionId))
+                val reWriteBuffer = registerWriteBuffer(sessionId, EmulatorWriteBuffer({ reEmulator }, createRecorderIfEnabled(sessionId)))
                 val reMouseTracker = MouseModeTracker()
                 val reSudoDetector = SudoPromptDetector()
                 val reOscHandler = OscHandler()
@@ -1857,7 +2035,7 @@ class TerminalViewModel @Inject constructor(
             val tabLabel = generateTabLabel(session.label, session.profileId, currentTabs)
 
             lateinit var emulator: TerminalEmulator
-            val localWriteBuffer = EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId))
+            val localWriteBuffer = registerWriteBuffer(sessionId, EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId)))
             val localMouseTracker = MouseModeTracker()
             val localSudoDetector = SudoPromptDetector()
             val localOscHandler = OscHandler()
@@ -2183,7 +2361,7 @@ class TerminalViewModel @Inject constructor(
             val tabLabel = generateTabLabel(session.label, session.profileId, currentTabs)
 
             lateinit var emulator: TerminalEmulator
-            val rnsWriteBuffer = EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId))
+            val rnsWriteBuffer = registerWriteBuffer(sessionId, EmulatorWriteBuffer({ emulator }, createRecorderIfEnabled(sessionId)))
             val rnsMouseTracker = MouseModeTracker()
             val rnsSudoDetector = SudoPromptDetector()
             val rnsOscHandler = OscHandler()
@@ -2860,8 +3038,14 @@ class TerminalViewModel @Inject constructor(
         addSshTabForProfile(activeTab.profileId)
     }
 
-    private fun addLocalTab(activeTab: TerminalTab) =
-        addLocalTabForProfile(activeTab.profileId, activeTab.label)
+    private fun addLocalTab(activeTab: TerminalTab) {
+        val sourceSession = localSessionManager.sessions.value[activeTab.sessionId]
+        addLocalTabForProfile(
+            activeTab.profileId,
+            activeTab.label,
+            prootDistroIdOverride = sourceSession?.prootDistroId,
+        )
+    }
 
     /**
      * Open a local shell tab for [profileId] from scratch, picking the
@@ -2907,8 +3091,13 @@ class TerminalViewModel @Inject constructor(
      * `plain` since #285; this is the same thing for the person holding the phone.
      */
     fun addPlainShellTab(sessionId: String) {
-        localSessionManager.sessions.value[sessionId]?.profileId?.let { profileId ->
-            addLocalTabForProfile(profileId, plain = true)
+        localSessionManager.sessions.value[sessionId]?.let { localSession ->
+            addLocalTabForProfile(
+                localSession.profileId,
+                label = localSession.label,
+                plain = true,
+                prootDistroIdOverride = localSession.prootDistroId,
+            )
             return
         }
         val profileId = sessionManager.getSession(sessionId)?.profileId ?: return
@@ -2926,19 +3115,28 @@ class TerminalViewModel @Inject constructor(
         label: String? = null,
         desktopDeId: String? = null,
         plain: Boolean = false,
+        prootDistroIdOverride: String? = null,
     ) {
         viewModelScope.launch {
             _newTabLoading.value = true
             try {
-                val existingSession = localSessionManager.sessions.value.values
-                    .find { it.profileId == profileId }
                 val profile = connectionRepository.getById(profileId)
+                val requestedDistroId = prootDistroIdOverride?.takeIf { it.isNotBlank() }
+                val existingSession = localSessionManager.sessions.value.values
+                    .find { session ->
+                        session.profileId == profileId &&
+                            (requestedDistroId == null || session.prootDistroId == requestedDistroId)
+                    }
                 val resolvedLabel = label
                     ?: profile?.label
                     ?: profileId.take(8)
-                val shellMode = existingSession?.localShellMode
-                    ?: profile?.resolvedLocalShellMode
-                    ?: ConnectionProfile.LocalShellMode.PROOT
+                val shellMode = if (requestedDistroId != null) {
+                    ConnectionProfile.LocalShellMode.PROOT
+                } else {
+                    existingSession?.localShellMode
+                        ?: profile?.resolvedLocalShellMode
+                        ?: ConnectionProfile.LocalShellMode.PROOT
+                }
                 if (shellMode == ConnectionProfile.LocalShellMode.SHIZUKU) {
                     localSessionManager.ensureShizukuReady()
                 }
@@ -2948,10 +3146,16 @@ class TerminalViewModel @Inject constructor(
                 } else {
                     null
                 }
+                val resolvedDistroId = requestedDistroId
+                    ?: if (profile != null) {
+                        profile.prootDistroId?.takeIf { it.isNotBlank() }
+                    } else {
+                        existingSession?.prootDistroId?.takeIf { it.isNotBlank() }
+                    }
                 val sessionId = localSessionManager.registerSession(
                     profileId, resolvedLabel,
                     useAndroidShell = shellMode == ConnectionProfile.LocalShellMode.ANDROID_SHELL,
-                    prootDistroId = existingSession?.prootDistroId ?: profile?.prootDistroId,
+                    prootDistroId = resolvedDistroId,
                     desktopEnv = desktopEnv,
                     localShellMode = shellMode,
                     localShellRoot = existingSession?.localShellRoot ?: profile?.localShellRoot ?: false,

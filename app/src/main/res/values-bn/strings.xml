@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">সাপোর্ট</string>
     <string name="common_unlock">আনলক</string>
+    <string name="share_intake_saved_one">ডাউনলোডে সংরক্ষিত হয়েছে: %1$s</string>
+    <string name="share_intake_saved_many">ডাউনলোডে %1$dটি ফাইল সংরক্ষিত হয়েছে</string>
+    <string name="share_intake_partial">ডাউনলোডে %2$dটির মধ্যে %1$dটি ফাইল সংরক্ষিত হয়েছে</string>
+    <string name="share_intake_failed">শেয়ার করা ফাইলটি ডাউনলোডে সংরক্ষণ করা যায়নি</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">সংযোগ সক্রিয় রাখবেন?</string>
@@ -87,10 +91,10 @@
     <string name="app_desktop_delete_distro_confirm_title">%1$s মুছবেন?</string>
     <string name="app_desktop_delete_distro_confirm_body">এটি rootfs মুছে ফেলে এবং তার ডিস্কের জায়গা ফিরিয়ে আনে। আপনার ইনস্টল করা প্যাকেজ ও এই ডিস্ট্রোর ফাইল হারিয়ে যাবে। পরের বার খুললে এটি আবার সেট আপ হবে।</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d MB)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — এমুলেটেড, ধীর  (~%3$d MB)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (এমুলেটেড: ধীর, বেশি ব্যাটারি খরচ, ~%3$d MB)</string>
     <string name="app_desktop_add_distro_confirm_title">%1$s ডাউনলোড করবেন?</string>
     <string name="app_desktop_add_distro_confirm_body">এটি rootfs ডাউনলোড ও এক্সট্র্যাক্ট করবে, প্রায় %1$d এমবি। ধীর সংযোগে কিছু সময় লাগতে পারে।</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">এটি emulated ব্যবহারের জন্য %1$s rootfs ডাউনলোড ও এক্সট্র্যাক্ট করবে, প্রায় %2$d এমবি। ধীর সংযোগে কিছু সময় লাগতে পারে।</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">এটি QEMU এমুলেশনের জন্য %1$s rootfs ডাউনলোড ও এক্সট্র্যাক্ট করবে, প্রায় %2$d এমবি। এমুলেটেড ডিস্ট্রো ধীরগতিতে চলে এবং নেটিভ ডিস্ট্রোর তুলনায় বেশি CPU ও ব্যাটারি ব্যবহার করে। ধীর সংযোগে কিছু সময় লাগতে পারে।</string>
     <string name="app_desktop_usb_drive_picker_title">কোন USB ড্রাইভ খুলবেন?</string>
     <string name="app_desktop_usb_route_title">%1$s কীভাবে খুলবেন?</string>
     <string name="app_desktop_usb_route_body">অ্যান্ড্রয়েড এই ড্রাইভটি “%1$s” নামে মাউন্ট করেছে। সরাসরি ব্রাউজ করুন (দ্রুত), অথবা একটি ছোট লিনাক্স ভার্চুয়াল মেশিনে খুলুন — চালু হতে ধীর, কিন্তু এটি অ্যান্ড্রয়েড যে ফাইল সিস্টেম পড়তে পারে না সেগুলি পড়তে পারে, যেমন ext4/GPT পার্টিশন এবং LUKS।</string>
@@ -223,6 +227,11 @@
     <string name="app_system_vm_import_gpu">GPU ত্বরণ</string>
     <string name="app_system_vm_import_uefi">UEFI ফার্মওয়্যার (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">লুপব্যাক TCP পোর্ট ফরওয়ার্ড</string>
+    <string name="app_system_vm_import_ports_hint">127.0.0.1-এ ঐচ্ছিক host:guest জোড়া (যেমন SSH বা ADB-এর জন্য 2222:22, 5555:5555; হোস্ট পোর্ট 1024–65535)।</string>
+    <string name="app_system_vm_edit_ports_cd">%1$s-এর পোর্ট ফরওয়ার্ড</string>
+    <string name="app_system_vm_edit_ports_title">পোর্ট ফরওয়ার্ড · %1$s</string>
+    <string name="app_system_vm_running_with_ports">চলছে · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">UML গেস্ট ডেস্কটপ</string>
@@ -428,4 +437,59 @@
     <string name="widget_config_sort_saved">সংরক্ষিত ক্রম</string>
     <string name="widget_config_sort_recent">সাম্প্রতিক সংযোগ আগে</string>
     <string name="widget_config_save">সংরক্ষণ</string>
+    <string name="agent_sign_title">SSH কী ব্যবহারের অনুমতি দেবেন?</string>
+    <string name="agent_sign_from">থেকে: %1$s</string>
+    <string name="agent_sign_key">কী: %1$s</string>
+    <string name="agent_sign_explain">এই সংযোগের কিছু একটা আপনার ফরোয়ার্ড করা এজেন্টকে এই কী দিয়ে স্বাক্ষর করতে বলেছে।</string>
+    <string name="agent_sign_allow">অনুমতি দিন</string>
+    <string name="agent_sign_deny">প্রত্যাখ্যান করুন</string>
+    <string name="agent_sign_prompt_subtitle">%1$s, কী %2$s</string>
+    <string name="agent_sign_channel_name">SSH কী ব্যবহারের অনুরোধ</string>
+    <string name="agent_sign_channel_desc">ফরোয়ার্ড করা SSH এজেন্ট কী স্বাক্ষর করার আগে জিজ্ঞাসা করে। সেটিংসে বেছে নেওয়া অপেক্ষার সময়ের মধ্যে উত্তর না দিলে প্রত্যাখ্যাত হয়।</string>
+    <string name="agent_sign_notif_title">SSH কী ব্যবহার: %1$s</string>
+    <string name="agent_sign_notif_tap">কী %1$s স্বাক্ষর করতে চায়। অনুমতি দেবেন?</string>
+    <string name="agent_sign_notif_verify">কী %1$s স্বাক্ষর করতে চায়। Haven-এ যাচাই করতে ট্যাপ করুন।</string>
+    <string name="agent_sign_notif_timeout">উত্তর না দিলে %1$d সেকেন্ডে স্বয়ংক্রিয়ভাবে প্রত্যাখ্যাত হবে।</string>
+    <string name="agent_sign_notif_public_title">SSH কী ব্যবহারের অনুরোধ</string>
+    <string name="agent_sign_notif_public_text">উত্তর দিতে আনলক করুন।</string>
+    <string name="agent_sign_purpose_login">উদ্দেশ্য: %1$s হিসেবে লগ ইন</string>
+    <string name="agent_sign_purpose_sshsig">উদ্দেশ্য: ডেটা স্বাক্ষর (লেবেল %1$s)</string>
+    <string name="agent_sign_purpose_unknown">উদ্দেশ্য: শনাক্ত হয়নি</string>
+    <string name="app_desktop_spice_compression_cd">SPICE ছবি সংকোচন</string>
+    <string name="app_desktop_spice_compression_auto">স্বয়ংক্রিয় (সার্ভার ডিফল্ট)</string>
+    <string name="app_desktop_spice_compression_off">বন্ধ (অসংকুচিত)</string>
+    <string name="app_desktop_pull_oci_image">OCI / Docker ইমেজ পুল করুন…</string>
+    <string name="app_desktop_oci_dialog_title">OCI / Docker ইমেজ পুল</string>
+    <string name="app_desktop_oci_description">কনটেইনার ডেমন ছাড়াই সরাসরি Docker Hub, GHCR, Quay বা অন্য OCI v2 রেজিস্ট্রি থেকে পাবলিক ইমেজ ডাউনলোড করে গেস্ট রুটএফএসে এক্সট্র্যাক্ট করুন।</string>
+    <string name="app_desktop_oci_ref_hint">ইমেজ রেফারেন্স (যেমন ubuntu:24.04 বা ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">আর্কিটেকচার</string>
+    <string name="app_desktop_oci_auto">স্বয়ংক্রিয়</string>
+    <string name="app_desktop_oci_confirm">পুল</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d MB</string>
+    <string name="app_recipe_catalog_button">ক্যাটালগ ব্রাউজ করুন…</string>
+    <string name="app_recipe_catalog_title">গেস্ট রেসিপি ক্যাটালগ</string>
+    <string name="app_recipe_catalog_description">ক্যাটালগ URL থেকে অ্যাপ উইন্ডো ও সার্ভিস রেসিপি ব্রাউজ করুন। যোগ করার আগে তৈরিকৃত গেস্ট শেল স্ক্রিপ্ট দেখুন।</string>
+    <string name="app_recipe_catalog_url_label">ক্যাটালগ HTTPS URL</string>
+    <string name="app_recipe_catalog_reload">লোড</string>
+    <string name="app_recipe_catalog_reset_url">URL রিসেট করুন</string>
+    <string name="app_recipe_catalog_search_label">রেসিপি ফিল্টার করুন</string>
+    <string name="app_recipe_catalog_compatible_only">সক্রিয় ডিস্ট্রোর সাথে সামঞ্জস্যপূর্ণ</string>
+    <string name="app_recipe_catalog_inspect_script">স্ক্রিপ্ট</string>
+    <string name="app_recipe_catalog_already_added">যোগ করা হয়েছে</string>
+    <string name="app_recipe_catalog_empty">এই ক্যাটালগে কোনো মিল থাকা রেসিপি নেই।</string>
+    <string name="app_recipe_catalog_add_selected">নির্বাচিত যোগ করুন (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">অ্যাপ উইন্ডো (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">গেস্ট সার্ভিস (%1$d)</string>
+    <string name="app_recipe_catalog_back">পিছনে</string>
+    <string name="app_item_pin">উপরে পিন করুন</string>
+    <string name="app_item_unpin">আনপিন করুন</string>
+    <string name="app_item_lock">মুছে ফেলা থেকে লক করুন</string>
+    <string name="app_item_unlock">আনলক করুন</string>
+    <string name="app_item_pinned_cd">পিন করা</string>
+    <string name="app_item_locked_cd">লক করা</string>
+    <string name="app_item_auth_unlock_title">আইটেম আনলক করুন</string>
+    <string name="app_item_auth_delete_title">লক করা আইটেম মুছুন</string>
+    <string name="app_item_auth_subtitle">%1$s পরিবর্তন করতে প্রমাণীকরণ করুন</string>
+    <string name="app_system_vm_delete_confirm_title">%1$s মুছে ফেলবেন?</string>
+    <string name="app_system_vm_delete_confirm_body">এটি ডিভাইস স্টোরেজ থেকে ভার্চুয়াল মেশিন ডিস্ক ইমেজ স্থায়ীভাবে মুছে ফেলবে।</string>
 </resources>

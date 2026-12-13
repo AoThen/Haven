@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "sh.haven.core.tunnel"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 26
@@ -28,6 +29,11 @@ dependencies {
     // doesn't leak through `core/tunnel`'s public surface; consumers see only
     // `sh.haven.core.ssh.HavenProxy`.
     implementation(libs.jsch)
+    // BouncyCastle JSSE (bctls-jdk18on + bcprov-jdk18on) fallback for stunnel
+    // servers using Ed25519, Ed448, ECDSA P-521, or RSASSA-PSS certificates that
+    // Android Conscrypt/BoringSSL omits from ClientHello signature_algorithms (#937).
+    implementation(libs.bouncycastle)
+    implementation(libs.bouncycastle.tls)
     implementation(project(":core:session"))
     implementation(project(":core:ssh"))
     implementation(project(":core:data"))

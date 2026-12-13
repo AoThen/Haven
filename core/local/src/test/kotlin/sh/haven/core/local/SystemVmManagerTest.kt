@@ -469,7 +469,7 @@ class SystemVmManagerTest {
     }
 
     @Test
-    fun `qemu11-build assets pin 40-hex virgl commit, 64-hex QEMU 11 tarball sha256, and PRoot surfaceless patch`() {
+    fun `qemu11-build assets pin 40-hex virgl commit, 64-hex QEMU 11 and prebuilt sha256s, and PRoot surfaceless patch`() {
         val assetsRoot = sequenceOf(
             File("src/main/assets/qemu11-build"),
             File("core/local/src/main/assets/qemu11-build"),
@@ -481,7 +481,225 @@ class SystemVmManagerTest {
 
         assertTrue("pins 40-char virglrenderer commit", Regex("VIRGL_COMMIT=[0-9a-f]{40}").containsMatchIn(script))
         assertTrue("pins 64-char QEMU 11 tarball sha256", Regex("QEMU_SHA256=[0-9a-f]{64}").containsMatchIn(script))
+        assertTrue(
+            "pins 64-char Ubuntu 26.04 arm64 prebuilt sha256",
+            Regex("""PREBUILT_SHA256="\$\{PREBUILT_SHA256:-[0-9a-f]{64}\}"""").containsMatchIn(script),
+        )
+        assertTrue("includes Python 3.14 offline mkvenv packages for Ubuntu 26.04 source builds", script.contains("python3-wheel"))
+        assertTrue("includes dlopen'd Mesa Surfaceless EGL runtime drivers", script.contains("libegl-mesa0") && script.contains("libgl1-mesa-dri"))
         assertTrue("enables Venus in virglrenderer", script.contains("-Dvenus=true"))
         assertTrue("patches Surfaceless PBUFFER config", patch.contains("EGL_PLATFORM_SURFACELESS_MESA") && patch.contains("EGL_PBUFFER_BIT"))
+    }
+
+    @Test
+    fun `qemu11UpgradeEnvPrefix and parseQemu11StatusOutput cover prebuilt and source metadata`() {
+        assertEquals("", qemu11UpgradeEnvPrefix())
+        assertEquals("FORCE_REBUILD=1 ", qemu11UpgradeEnvPrefix(forceRebuild = true))
+        assertEquals("FORCE_SOURCE_BUILD=1 ", qemu11UpgradeEnvPrefix(forceSourceBuild = true))
+        assertEquals("FORCE_REBUILD=1 FORCE_SOURCE_BUILD=1 ", qemu11UpgradeEnvPrefix(forceRebuild = true, forceSourceBuild = true))
+
+        val empty = parseQemu11StatusOutput("")
+        assertFalse(empty.installed)
+        assertEquals(null, empty.installSource)
+
+        val prebuilt = parseQemu11StatusOutput(
+            """
+            HVNQ11_VER:QEMU emulator version 11.1.3
+            HVNQ11_VIRGL:eb4f3107e761af63d9b3b18081f134766d121b90
+            HVNQ11_SRC:prebuilt-ubuntu-26.04-aarch64
+            """.trimIndent(),
+        )
+        assertTrue(prebuilt.installed)
+        assertEquals("QEMU emulator version 11.1.3", prebuilt.qemuVersion)
+        assertEquals("eb4f3107e761af63d9b3b18081f134766d121b90", prebuilt.virglCommit)
+        assertEquals("prebuilt-ubuntu-26.04-aarch64", prebuilt.installSource)
+    }
+
+    @Test
+    fun `qemu11-build script executes Ubuntu 26_04 aarch64 prebuilt fast-path, fails closed on hash mismatch, and falls back on Debian or FORCE_SOURCE_BUILD`() {
+        org.junit.Assume.assumeTrue(
+            "POSIX sh + zstd required for build.sh execution test",
+            File("/bin/sh").canExecute() && ProcessBuilder("sh", "-c", "command -v zstd >/dev/null 2>&1").start().waitFor() == 0,
+        )
+        val assetsRoot = sequenceOf(
+            File("src/main/assets/qemu11-build"),
+            File("core/local/src/main/assets/qemu11-build"),
+        ).first { it.isDirectory }
+        val buildScript = File(assetsRoot, "build.sh").absolutePath
+
+        val tmp = java.nio.file.Files.createTempDirectory("haven-qemu11-test").toFile()
+        try {
+            val mockBin = File(tmp, "mock-bin").apply { mkdirs() }
+            val aptLog = File(tmp, "apt.log")
+            File(mockBin, "uname").apply {
+                writeText("#!/bin/sh\necho aarch64\n")
+                setExecutable(true)
+            }
+            File(mockBin, "apt-get").apply {
+                writeText("#!/bin/sh\necho \"\$*\" >> '${aptLog.absolutePath}'\nexit 0\n")
+                setExecutable(true)
+            }
+
+            // Build a real tar.zst archive with working mock qemu-system binaries.
+            val archiveBuild = File(tmp, "archive-src/qemu11/bin").apply { mkdirs() }
+            File(tmp, "archive-src/qemu11/lib").mkdirs()
+            listOf("qemu-system-x86_64", "qemu-system-aarch64", "qemu-img").forEach { bin ->
+                File(archiveBuild, bin).apply {
+                    writeText("#!/bin/sh\necho 'QEMU emulator version 11.1.3'\n")
+                    setExecutable(true)
+                }
+            }
+            val archiveFile = File(tmp, "prebuilt.tar.zst")
+            assertEquals(
+                0,
+                ProcessBuilder("sh", "-c", "tar -C '${File(tmp, "archive-src").absolutePath}' -cf - qemu11 | zstd -q -o '${archiveFile.absolutePath}'")
+                    .start().waitFor(),
+            )
+            val archiveSha = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(archiveFile.readBytes())
+                .joinToString("") { "%02x".format(it) }
+
+            val ubuntuOsRelease = File(tmp, "os-release-ubuntu").apply {
+                writeText("ID=ubuntu\nVERSION_ID=\"26.04\"\n")
+            }
+            val debianOsRelease = File(tmp, "os-release-debian").apply {
+                writeText("ID=debian\nVERSION_ID=\"13\"\n")
+            }
+            val prefix = File(tmp, "opt/qemu11")
+            val missingPatch = File(tmp, "missing.patch")
+
+            fun runBuild(extraEnv: Map<String, String>): Pair<Int, String> {
+                val pb = ProcessBuilder("sh", buildScript).redirectErrorStream(true)
+                val env = pb.environment()
+                env["PATH"] = "${mockBin.absolutePath}:${env["PATH"] ?: "/usr/bin:/bin"}"
+                env["PREFIX"] = prefix.absolutePath
+                env["WORK"] = File(tmp, "work").absolutePath
+                env["PATCH"] = missingPatch.absolutePath
+                env["TMPDIR"] = tmp.absolutePath
+                env["PREBUILT_URL"] = "file://${archiveFile.absolutePath}"
+                env["PREBUILT_SHA256"] = archiveSha
+                extraEnv.forEach { (k, v) -> env[k] = v }
+                val proc = pb.start()
+                val out = proc.inputStream.bufferedReader().readText()
+                return proc.waitFor() to out
+            }
+
+            // 1. Ubuntu 26.04 aarch64 installs prebuilt without touching source build (missingPatch would fail Gate 2).
+            val (code1, out1) = runBuild(mapOf("OS_RELEASE" to ubuntuOsRelease.absolutePath))
+            assertEquals("prebuilt install failed: $out1", 0, code1)
+            assertEquals("prebuilt-ubuntu-26.04-aarch64", File(prefix, "install-source.txt").readText().trim())
+            val aptCalls = aptLog.readText()
+            assertTrue("installs runtime libs + OVMF + swtpm", aptCalls.contains("ovmf") && aptCalls.contains("libgl1-mesa-dri"))
+            assertFalse("skips heavy C/C++ build toolchain on prebuilt path", aptCalls.contains("build-essential") || aptCalls.contains("meson"))
+
+            // 2. Idempotent second run exits 0 via Gate 1 without running apt-get again.
+            aptLog.writeText("")
+            val (codeIdem, _) = runBuild(mapOf("OS_RELEASE" to ubuntuOsRelease.absolutePath))
+            assertEquals(0, codeIdem)
+            assertEquals("", aptLog.readText())
+
+            // 3. SHA-256 mismatch fails closed with exit code 5.
+            val (codeBadSha, outBadSha) = runBuild(
+                mapOf(
+                    "OS_RELEASE" to ubuntuOsRelease.absolutePath,
+                    "FORCE_REBUILD" to "1",
+                    "PREBUILT_SHA256" to "0".repeat(64),
+                ),
+            )
+            assertEquals("must fail closed on tampered prebuilt archive: $outBadSha", 5, codeBadSha)
+            assertTrue(outBadSha.contains("SHA-256 mismatch"))
+
+            // 4. FORCE_SOURCE_BUILD=1 and Debian 13 both skip prebuilt and reach Gate 2 (which exits 1 on missingPatch).
+            val (codeForceSrc, outForceSrc) = runBuild(
+                mapOf(
+                    "OS_RELEASE" to ubuntuOsRelease.absolutePath,
+                    "FORCE_REBUILD" to "1",
+                    "FORCE_SOURCE_BUILD" to "1",
+                ),
+            )
+            assertEquals(1, codeForceSrc)
+            assertTrue(outForceSrc.contains("FORCE_SOURCE_BUILD=1"))
+
+            val (codeDebian, outDebian) = runBuild(
+                mapOf(
+                    "OS_RELEASE" to debianOsRelease.absolutePath,
+                    "FORCE_REBUILD" to "1",
+                ),
+            )
+            assertEquals(1, codeDebian)
+            assertTrue(outDebian.contains("no prebuilt /opt/qemu11 archive for debian 13"))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    // --- Loopback TCP port forwarding (#934) -------------------------------
+
+    @Test
+    fun `VmPortForward parses host-guest pairs, shorthand single ports, and loopback prefixes`() {
+        assertEquals(emptyList<VmPortForward>(), VmPortForward.parseList(null))
+        assertEquals(emptyList<VmPortForward>(), VmPortForward.parseList("   "))
+
+        val parsed = VmPortForward.parseList("2222:22, 5555; 127.0.0.1:8080:80\ntcp:5901:5900")
+        assertEquals(
+            listOf(
+                VmPortForward(2222, 22),
+                VmPortForward(5555, 5555),
+                VmPortForward(8080, 80),
+                VmPortForward(5901, 5900),
+            ),
+            parsed,
+        )
+        assertEquals("2222:22,5555:5555,8080:80,5901:5900", VmPortForward.serializeList(parsed))
+    }
+
+    @Test
+    fun `VmPortForward rejects privileged host ports, non-loopback hosts, and duplicate host ports`() {
+        val badInputs = listOf(
+            "22:22", // hostPort < 1024 fails inside unprivileged PRoot
+            "1023:80",
+            "70000:22",
+            "2222:0",
+            "2222:65536",
+            "0.0.0.0:2222:22", // must stay loopback-only
+            "192.168.1.10:5555:5555",
+            "2222:22, 2222:2222", // duplicate hostPort
+            "abc:22",
+        )
+        for (spec in badInputs) {
+            val err = runCatching { VmPortForward.parseList(spec) }.exceptionOrNull()
+            assertTrue("expected IllegalArgumentException for '$spec', got $err", err is IllegalArgumentException)
+        }
+    }
+
+    @Test
+    fun `qemuVncCommand wires loopback hostfwd rules across x86_64 pc, x86_64 q35, and aarch64 virt`() {
+        val forwards = listOf(VmPortForward(2222, 22), VmPortForward(5555, 5555))
+        val expectedNetdev = "-netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5555-:5555 -device virtio-net-pci,netdev=n0"
+
+        val x86Pc = qemuVncCommand("/d.qcow2", display = 2, memMb = 2048, cpus = 2, portForwards = forwards)
+        assertTrue("x86_64 pc must include hostfwd rules: $x86Pc", x86Pc.contains(expectedNetdev))
+
+        val x86Q35 = qemuVncCommand(
+            "/d.qcow2",
+            display = 2,
+            memMb = 4096,
+            cpus = 4,
+            gpuMode = VmGpuMode.VENUS,
+            useOptQemu11 = true,
+            portForwards = forwards,
+        )
+        assertTrue("x86_64 q35 must include hostfwd rules: $x86Q35", x86Q35.contains(expectedNetdev))
+
+        val armVirt = qemuVncCommand(
+            "/arm.qcow2",
+            display = 2,
+            memMb = 3072,
+            cpus = 4,
+            arch = VmArch.AARCH64,
+            biosGuestPath = fw,
+            portForwards = forwards,
+        )
+        assertTrue("aarch64 virt must include hostfwd rules: $armVirt", armVirt.contains(expectedNetdev))
     }
 }

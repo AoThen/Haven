@@ -40,6 +40,7 @@ class HavenApp : Application(), Configuration.Provider {
     @Inject lateinit var mcpTunnelManager: dagger.Lazy<sh.haven.app.agent.McpTunnelManager>
     @Inject lateinit var mcpNearCarrier: dagger.Lazy<sh.haven.app.agent.McpNearCarrier>
     @Inject lateinit var preferencesRepository: UserPreferencesRepository
+    @Inject lateinit var agentSignApprover: dagger.Lazy<sh.haven.app.agentsign.AgentSignApprover>
     @Inject lateinit var agentConsentManager: sh.haven.core.data.agent.AgentConsentManager
     @Inject lateinit var launcherShortcutManager: sh.haven.app.launcher.LauncherShortcutManager
     @Inject lateinit var workerFactory: HiltWorkerFactory
@@ -73,6 +74,12 @@ class HavenApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Before any SSH session exists: every forwarded-agent signature asks
+        // this approver first (Settings > Security: ask before key use).
+        // Lazy: nothing is built until a forwarded signature actually arrives.
+        sh.haven.core.ssh.AgentSignConfirmation.confirmer =
+            sh.haven.core.ssh.AgentSignConfirmer { agentSignApprover.get().confirm(it) }
 
         // Before any SSH session exists: on some devices AndroidKeyStore wins an
         // unpinned raw-key JCE lookup, which breaks every curve25519 key exchange
@@ -171,7 +178,12 @@ class HavenApp : Application(), Configuration.Provider {
                     // Watch for the same endpoint profile's *interactive*
                     // session and ride it for MCP instead of a separate
                     // authenticated connection — see McpNearCarrier's kdoc.
-                    mcpNearCarrier.get().start(server.port, server.tunneledPort)
+                    mcpNearCarrier.get().start(
+                        server.port,
+                        server.tunneledPort,
+                        server.httpsPort,
+                        server.tunneledHttpsPort,
+                    )
                     // Bind the MCP HTTP listener to the foreground
                     // service's lifecycle. Without this, the OS reclaims
                     // the app process within seconds of backgrounding
@@ -263,13 +275,25 @@ class HavenApp : Application(), Configuration.Provider {
         preferencesRepository.mcpHttpsEnabled
             .drop(1)
             .distinctUntilChanged()
-            .onEach { if (mcpWasStarted) mcpServer.get().setHttpsEnabled(it) }
+            .onEach {
+                if (mcpWasStarted) {
+                    val s = mcpServer.get()
+                    s.setHttpsEnabled(it)
+                    mcpNearCarrier.get().updateHttpsPorts(s.httpsPort, s.tunneledHttpsPort)
+                }
+            }
             .launchIn(appScope)
 
         preferencesRepository.mcpHttpsCertGeneration
             .drop(1)
             .distinctUntilChanged()
-            .onEach { if (mcpWasStarted) mcpServer.get().reloadHttpsCredentials() }
+            .onEach {
+                if (mcpWasStarted) {
+                    val s = mcpServer.get()
+                    s.reloadHttpsCredentials()
+                    mcpNearCarrier.get().updateHttpsPorts(s.httpsPort, s.tunneledHttpsPort)
+                }
+            }
             .launchIn(appScope)
 
         // Toggle loopback auto-trust live. drop(1): start() reads the

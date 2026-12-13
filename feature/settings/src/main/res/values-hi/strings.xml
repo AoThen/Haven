@@ -73,6 +73,8 @@
     <string name="settings_mouse_input_subtitle">जब htop, mc या vim जैसे ऐप माउस ट्रैकिंग सक्षम करें तो टैप को क्लिक और लॉन्ग-प्रेस को राइट-क्लिक के रूप में भेजें</string>
     <string name="settings_right_click_title">लॉन्ग-प्रेस राइट-क्लिक भेजे</string>
     <string name="settings_right_click_subtitle">टेक्स्ट चयन शुरू करने के बजाय टर्मिनल को राइट-क्लिक भेजें। tmux संदर्भ मेनू के लिए उपयोगी</string>
+    <string name="settings_mouse_drag_title">एक उंगली से ड्रैग माउस ड्रैग भेजे</string>
+    <string name="settings_mouse_drag_subtitle">स्क्रॉल के बजाय माउस-मोड TUI ऐप्स को एक उंगली का ड्रैग भेजें; लोकल स्क्रॉलबैक के लिए दो उंगलियां इस्तेमाल करें</string>
     <string name="settings_standard_keyboard_title">वॉइस इनपुट और ऑटोकंप्लीट</string>
     <string name="settings_standard_keyboard_subtitle">सुरक्षित कीबोर्ड फ़्लैग अक्षम करता है (पासवर्ड मोड, कोई सुझाव नहीं)। वॉइस इनपुट, स्वाइप टाइपिंग और शब्द भविष्यवाणी सक्षम करता है — लेकिन IME टाइप किए गए पासवर्ड सीख सकता है</string>
 
@@ -361,6 +363,8 @@
     <string name="settings_mcp_lan_subtitle_on">चालू — local network पर भी &lt;device-lan-ip&gt;:8730 पर पहुँचा जा सकता है</string>
     <string name="settings_mcp_lan_subtitle_off">बंद — एक ही Wi-Fi/LAN पर device से सीधे पहुँचने के लिए चालू करें</string>
     <string name="settings_mcp_copy_url_title">Agent endpoint URL कॉपी करें</string>
+    <string name="settings_mcp_endpoint_scope_ssh">%1$s (%2$s पर फ़ॉरवर्ड किया गया)</string>
+    <string name="settings_mcp_endpoint_scope_local">%1$s (केवल डिवाइस-लोकल)</string>
     <string name="settings_mcp_url_copied_toast">Endpoint कॉपी हुआ</string>
     <string name="settings_mcp_copy_config_title">MCP client config कॉपी करें</string>
     <string name="settings_mcp_copy_config_subtitle">किसी भी MCP client में paste करने के लिए standard JSON snippet</string>
@@ -603,7 +607,7 @@ Haven में पहले से संग्रहीत प्रत्य�
     <string name="settings_desktop_gesture_left_click">लेफ्ट-क्लिक</string>
     <string name="settings_desktop_gesture_disabled">अक्षम</string>
     <string name="settings_mcp_https_title">लोकल HTTPS लिसनर चालू करें</string>
-    <string name="settings_mcp_https_subtitle_on">सक्रिय — लूपबैक पर %1$s पर भी उपलब्ध</string>
+    <string name="settings_mcp_https_subtitle_on">सक्रिय — स्थानीय रूप से %1$s पर उपलब्ध (और कनेक्ट होने पर MCP over SSH से फ़ॉरवर्ड किया जाता है)</string>
     <string name="settings_mcp_https_subtitle_off">निष्क्रिय — डिवाइस के उन MCP क्लाइंट के लिए चालू करें जिन्हें https://127.0.0.1 चाहिए</string>
     <string name="settings_mcp_https_copy_url_title">HTTPS एजेंट एंडपॉइंट URL कॉपी करें</string>
     <string name="settings_mcp_https_export_ca_title">लोकल HTTPS रूट CA निर्यात करें (.crt)</string>
@@ -661,4 +665,14 @@ Haven में पहले से संग्रहीत प्रत्य�
     <string name="settings_desktop_scroll_speed_hint">अधिक मान हर स्वाइप में अधिक दूर स्क्रॉल करता है। तब लागू होता है जब डेस्कटॉप टूलबार का दो-उंगली मोड स्क्रॉल पर हो।</string>
     <string name="settings_desktop_scroll_inertia_title">डेस्कटॉप स्क्रॉल मोमेंटम</string>
     <string name="settings_desktop_scroll_inertia_subtitle">दो उंगलियों से तेज़ स्वाइप करने पर रिमोट स्क्रॉल चलता रहता है और धीरे-धीरे रुकता है, लैपटॉप ट्रैकपैड की तरह</string>
+    <string name="settings_agent_sign_title">फ़ॉरवर्ड की गई कुंजी के उपयोग से पहले पूछें</string>
+    <string name="settings_agent_sign_explain">जब भी कोई सर्वर फ़ॉरवर्ड की गई कुंजी (एजेंट फ़ॉरवर्डिंग) से हस्ताक्षर करने को कहता है, Haven पहले आपसे पूछता है और दिखाता है कि किस कनेक्शन ने पूछा। बैकग्राउंड में एक सूचना पूछती है। प्रतीक्षा समय में उत्तर न मिलने पर अनुरोध अस्वीकार हो जाता है।</string>
+    <string name="settings_agent_sign_timeout_title">अस्वीकार करने से पहले प्रतीक्षा समय</string>
+    <string name="settings_agent_sign_timeout_value">%1$d सेकंड</string>
+    <string name="settings_agent_sign_off">बंद (बिना पूछे हस्ताक्षर करें)</string>
+    <string name="settings_agent_sign_tap">अनुमति दें या अस्वीकार करें पर टैप करें</string>
+    <string name="settings_agent_sign_biometric">फ़िंगरप्रिंट या स्क्रीन लॉक</string>
+    <string name="settings_section_tunnels">टनल्स</string>
+    <string name="settings_manage_tunnels_title">टनल प्रबंधित करें</string>
+    <string name="settings_manage_tunnels_subtitle">WireGuard, Tailscale, NetBird, OpenVPN, AnyConnect, Yggdrasil और stunnel (TLS) टनल तथा स्थानीय प्रॉक्सी कॉन्फ़िगर करें</string>
 </resources>

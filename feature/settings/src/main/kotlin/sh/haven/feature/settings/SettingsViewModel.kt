@@ -680,6 +680,12 @@ class SettingsViewModel @Inject constructor(
     /** Live tunnel MCP URL published by [McpServer] when bound (e.g. `http://100.64.0.5:8730/mcp` or `https://10.8.0.6:8730/mcp`). */
     val mcpTunnelEndpointUrl: StateFlow<String?> = mcpStatusHolder.tunnelEndpointUrl
 
+    /** Live bound device-local HTTP loopback MCP URL (e.g. `http://127.0.0.1:8730/mcp`, #926). */
+    val mcpLocalEndpointUrl: StateFlow<String?> = mcpStatusHolder.localEndpointUrl
+
+    /** Live bound Wi-Fi/LAN MCP URL when `mcpLanBindEnabled` is active (#926). */
+    val mcpLanEndpointUrl: StateFlow<String?> = mcpStatusHolder.lanEndpointUrl
+
     /** Standalone tunnels capable of hosting inbound `listenTcp` for MCP. */
     val inboundCapableTunnels: StateFlow<List<McpTunnelEndpointOption>> =
         tunnelConfigRepository.observeStandalone()
@@ -977,6 +983,9 @@ class SettingsViewModel @Inject constructor(
     val terminalRightClick: StateFlow<Boolean> = preferencesRepository.terminalRightClick
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val terminalMouseDrag: StateFlow<Boolean> = preferencesRepository.terminalMouseDrag
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val terminalTapToPositionCursor: StateFlow<Boolean> = preferencesRepository.terminalTapToPositionCursor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
@@ -1013,6 +1022,14 @@ class SettingsViewModel @Inject constructor(
 
     val reflowTerminalOnKeyboard: StateFlow<Boolean> = preferencesRepository.reflowTerminalOnKeyboard
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val terminalKeyboardReflowMode: StateFlow<UserPreferencesRepository.TerminalKeyboardReflowMode> =
+        preferencesRepository.terminalKeyboardReflowMode
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5000),
+                UserPreferencesRepository.TerminalKeyboardReflowMode.AUTO,
+            )
 
     val terminalTabTitlesFollowSession: StateFlow<Boolean> =
         preferencesRepository.terminalTabTitlesFollowSession
@@ -1403,6 +1420,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setTerminalMouseDrag(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setTerminalMouseDrag(enabled)
+        }
+    }
+
     fun setTerminalTapToPositionCursor(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setTerminalTapToPositionCursor(enabled)
@@ -1499,6 +1522,12 @@ class SettingsViewModel @Inject constructor(
     fun setReflowTerminalOnKeyboard(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setReflowTerminalOnKeyboard(enabled)
+        }
+    }
+
+    fun setTerminalKeyboardReflowMode(mode: UserPreferencesRepository.TerminalKeyboardReflowMode) {
+        viewModelScope.launch {
+            preferencesRepository.setTerminalKeyboardReflowMode(mode)
         }
     }
 
@@ -1743,6 +1772,25 @@ class SettingsViewModel @Inject constructor(
     fun setSudoPromptDetectionEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setSudoPromptDetectionEnabled(enabled)
+        }
+    }
+
+    val agentSignConfirm: StateFlow<UserPreferencesRepository.AgentSignConfirm> =
+        preferencesRepository.agentSignConfirm
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferencesRepository.AgentSignConfirm.OFF)
+
+    fun setAgentSignConfirm(mode: UserPreferencesRepository.AgentSignConfirm) {
+        viewModelScope.launch {
+            preferencesRepository.setAgentSignConfirm(mode)
+        }
+    }
+
+    val agentSignTimeoutSeconds: StateFlow<Int> = preferencesRepository.agentSignTimeoutSeconds
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferencesRepository.AGENT_SIGN_TIMEOUT_DEFAULT)
+
+    fun setAgentSignTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setAgentSignTimeoutSeconds(seconds)
         }
     }
 

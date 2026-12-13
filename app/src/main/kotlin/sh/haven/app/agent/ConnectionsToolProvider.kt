@@ -170,10 +170,12 @@ internal class ConnectionsToolProvider(
                 string("rdpPassword", "Windows password (RDP).")
                 string("rdpDomain", "AD domain (RDP). Optional.")
                 integer("rdpPort", "RDP only: TCP port (default 3389). Overrides the generic `port`.")
+                boolean("rdpUseNla", "RDP only: negotiate Network Level Authentication / CredSSP (default true). Set false for SSL/TLS-only servers such as KRDP with PAM system-user login.")
                 string("spicePassword", "SPICE only: ticket/password (stored). Optional — omit for an unticketed server.")
                 integer("spicePort", "SPICE only: TCP port (default 5900). Overrides the generic `port`.")
                 boolean("spiceSshForward", "SPICE only: tunnel through a saved SSH profile (set spiceSshProfileId). The SPICE target is reached at 127.0.0.1:<port> from the SSH server. Default false.")
                 string("spiceSshProfileId", "SPICE only: id of the SSH profile (from list_connections) to tunnel through when spiceSshForward is true.")
+                string("spiceCompression", "SPICE only (#607): preferred still-image compression codec — \"AUTO\" (default), \"LZ4\", \"AUTO_LZ\", \"AUTO_GLZ\", \"QUIC\", \"GLZ\", \"LZ\", or \"OFF\".")
                 string("keyboardLayout", "RDP/SPICE only (#606): keyboard layout tag matching the guest OS layout (e.g. \"en-US\", \"en-GB\", \"de-DE\", \"de-CH\", \"fr-FR\", \"fr-BE\", \"fr-CH\", \"es-ES\", \"es-419\", \"it-IT\", \"pt-PT\", \"pt-BR\", \"sv-SE\", \"pl-PL\"). Omit for device locale.")
                 string("glkvmPassword", "GLKVM only: the device's web-UI password (stored encrypted).")
                 integer("glkvmPort", "GLKVM only: HTTPS port (default 443). Overrides the generic `port`.")
@@ -259,10 +261,12 @@ internal class ConnectionsToolProvider(
                 string("protocol", "OPENAI only: wire protocol — OPENAI (default), OLLAMA, ANTHROPIC, or GEMINI. Empty string clears (back to OPENAI).")
                 boolean("rdpSshForward", "RDP only: tunnel through a saved SSH profile (set rdpSshProfileId).")
                 string("rdpSshProfileId", "RDP only: SSH profile id to tunnel through. Empty string clears.")
+                boolean("rdpUseNla", "RDP only: enable or disable Network Level Authentication / CredSSP.")
                 boolean("smbSshForward", "SMB only: tunnel through a saved SSH profile (set smbSshProfileId).")
                 string("smbSshProfileId", "SMB only: SSH profile id to tunnel through. Empty string clears.")
                 boolean("spiceSshForward", "SPICE only: tunnel through a saved SSH profile (set spiceSshProfileId).")
                 string("spiceSshProfileId", "SPICE only: SSH profile id to tunnel through. Empty string clears.")
+                string("spiceCompression", "SPICE only (#607): preferred still-image compression codec — \"AUTO\", \"LZ4\", \"AUTO_LZ\", \"AUTO_GLZ\", \"QUIC\", \"GLZ\", \"LZ\", or \"OFF\". Empty string resets to \"AUTO\".")
                 string("keyboardLayout", "RDP/SPICE only (#606): keyboard layout tag (e.g. \"es-ES\", \"en-US\", \"de-DE\", \"fr-FR\"). Empty string clears (reverts to device locale).")
                 string("glkvmPassword", "GLKVM only: web-UI password (stored encrypted). Empty string clears.")
                 integer("glkvmPort", "GLKVM only: HTTPS port (default 443).")
@@ -502,6 +506,7 @@ internal class ConnectionsToolProvider(
         // RDP
         if (!p.rdpUsername.isNullOrEmpty()) put("rdpUsername", p.rdpUsername)
         if (!p.rdpDomain.isNullOrEmpty()) put("rdpDomain", p.rdpDomain)
+        if (p.isRdp) put("rdpUseNla", p.rdpUseNla)
         // SMB
         if (!p.smbShare.isNullOrEmpty()) put("smbShare", p.smbShare)
         // OPENAI — baseUrl is the dial target (host[+port] + prefix); the key
@@ -991,10 +996,17 @@ internal class ConnectionsToolProvider(
             vncSshProfileId = str("vncSshProfileId", existing.vncSshProfileId),
             rdpSshForward = bool("rdpSshForward", existing.rdpSshForward),
             rdpSshProfileId = str("rdpSshProfileId", existing.rdpSshProfileId),
+            rdpUseNla = bool("rdpUseNla", existing.rdpUseNla),
+            rdpUseKerberos = bool("rdpUseNla", existing.rdpUseNla) && existing.rdpUseKerberos,
             smbSshForward = bool("smbSshForward", existing.smbSshForward),
             smbSshProfileId = str("smbSshProfileId", existing.smbSshProfileId),
             spiceSshForward = bool("spiceSshForward", existing.spiceSshForward),
             spiceSshProfileId = str("spiceSshProfileId", existing.spiceSshProfileId),
+            spiceCompression = if (args.has("spiceCompression")) {
+                sh.haven.core.spice.SpiceSession.parseCompression(args.optString("spiceCompression")).name
+            } else {
+                existing.spiceCompression
+            },
             keyboardLayout = str("keyboardLayout", existing.keyboardLayout),
             glkvmPort = if (portChanged && existing.connectionType == "GLKVM") newPort else existing.glkvmPort,
             glkvmPassword = if (existing.connectionType == "GLKVM") newPassword("glkvmPassword", existing.glkvmPassword) else existing.glkvmPassword,
@@ -1367,6 +1379,7 @@ internal class ConnectionsToolProvider(
                     rdpUsername = rdpUser,
                     rdpPassword = args.optString("rdpPassword").ifBlank { args.optString("password") }.ifBlank { null },
                     rdpDomain = args.optString("rdpDomain").ifBlank { null },
+                    rdpUseNla = args.optBoolean("rdpUseNla", true),
                     rdpSshForward = false,
                     keyboardLayout = args.optString("keyboardLayout").ifBlank { null },
                     tunnelConfigId = tunnelConfigId,
@@ -1393,6 +1406,9 @@ internal class ConnectionsToolProvider(
                     spicePassword = args.optString("spicePassword").ifBlank { args.optString("password") }.ifBlank { null },
                     spiceSshForward = spiceSshForward,
                     spiceSshProfileId = spiceSshProfileId,
+                    spiceCompression = sh.haven.core.spice.SpiceSession.parseCompression(
+                        args.optString("spiceCompression").ifBlank { "AUTO" },
+                    ).name,
                     keyboardLayout = args.optString("keyboardLayout").ifBlank { null },
                     tunnelConfigId = tunnelConfigId,
                     portKnockSequence = knockSequence,
@@ -1482,6 +1498,7 @@ internal class ConnectionsToolProvider(
             put("host", profile.host)
             put("port", profile.port)
             put("tunnelConfigId", profile.tunnelConfigId ?: JSONObject.NULL)
+            if (profile.isRdp) put("rdpUseNla", profile.rdpUseNla)
             if (profile.tunnelOnly) put("tunnelOnly", true)
             if (knockSequence != null) {
                 put("portKnockSequence", knockSequence)

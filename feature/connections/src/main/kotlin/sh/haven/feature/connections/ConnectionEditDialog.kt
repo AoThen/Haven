@@ -45,6 +45,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -52,7 +53,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -183,6 +184,8 @@ fun ConnectionEditDialog(
     onImportReticulumIdentity: () -> Unit = {},
     /** Open the Import rclone.conf dialog directly from the rclone editor (#251). */
     onImportRcloneConfig: (() -> Unit)? = null,
+    /** Open the bulk SSH host import dialog directly from the SSH editor (#933). */
+    onImportSshHosts: (() -> Unit)? = null,
     onScanSubnet: () -> Unit = {},
     onScanSubnetSmb: () -> Unit = {},
     /** Scanning the network behind the selected jump host (#NNN). Opt-in. */
@@ -207,7 +210,12 @@ fun ConnectionEditDialog(
      * The third argument is the MCP reverse-tunnel toggle state, reconciled
      * into a port-forward rule by the screen.
      */
-    onSave: (ConnectionProfile, EmbeddedCloudflareTunnelInput?, Boolean) -> Unit,
+    onSave: (
+        ConnectionProfile,
+        EmbeddedCloudflareTunnelInput?,
+        Boolean,
+        sh.haven.core.tunnel.StunnelConfigBlob?,
+    ) -> Unit,
     /**
      * "Connect without saving" (#751): when non-null, a new-connection dialog
      * gains a second action that dials the form's profile as a one-off
@@ -237,6 +245,7 @@ fun ConnectionEditDialog(
         seed?.isRclone == true -> "RCLONE"
         seed?.isEmail == true -> "EMAIL"
         seed?.isOpenai == true -> "OPENAI"
+        seed?.isTls == true -> "TLS"
         seed?.isEternalTerminal == true -> "ET"
         seed?.isMosh == true -> "MOSH"
         seed?.isReticulum == true -> "RETICULUM"
@@ -259,6 +268,7 @@ fun ConnectionEditDialog(
         "RCLONE" -> "RCLONE"
         "EMAIL" -> "EMAIL"
         "OPENAI" -> "OPENAI"
+        "TLS" -> "TLS"
         else -> "SSH"
     }
     var label by rememberSaveable { mutableStateOf(existing?.label ?: "") }
@@ -302,6 +312,8 @@ fun ConnectionEditDialog(
     var rdpSshForward by rememberSaveable { mutableStateOf(existing?.rdpSshForward ?: false) }
     var rdpSshProfileId by rememberSaveable { mutableStateOf(existing?.rdpSshProfileId) }
     var rdpUseNla by rememberSaveable { mutableStateOf(existing?.rdpUseNla ?: true) }
+    var rdpUseKerberos by rememberSaveable { mutableStateOf(existing?.rdpUseKerberos ?: false) }
+    var rdpKdcUrl by rememberSaveable { mutableStateOf(existing?.rdpKdcUrl ?: "") }
     var rdpColorDepth by rememberSaveable { mutableStateOf(existing?.rdpColorDepth ?: 32) }
     var rdpClipboard by rememberSaveable { mutableStateOf(existing?.rdpClipboard ?: false) }
     var rdpAudioMode by rememberSaveable {
@@ -319,6 +331,7 @@ fun ConnectionEditDialog(
         mutableStateOf(existing?.let { strictTunnelInitialEnabled(it.connectionType, "SPICE", it.spiceSshForward, it.spiceSshProfileId) } ?: false)
     }
     var spiceSshProfileId by rememberSaveable { mutableStateOf(existing?.spiceSshProfileId) }
+    var spiceCompression by rememberSaveable { mutableStateOf(existing?.spiceCompression ?: "AUTO") }
     var keyboardLayout by rememberSaveable { mutableStateOf(existing?.keyboardLayout.orEmpty()) }
     var glkvmPassword by rememberSaveable { mutableStateOf(existing?.glkvmPassword ?: "") }
     var glkvmTargetLayout by rememberSaveable { mutableStateOf(existing?.glkvmTargetLayout ?: "uk") }
@@ -383,8 +396,51 @@ fun ConnectionEditDialog(
     // otherwise the user opts in by picking "Cloudflare Tunnel" in the
     // route-through dropdown.
     val initialCfBlob = remember(embeddedCloudflareTunnel?.id) {
-        embeddedCloudflareTunnel?.configText?.let {
-            runCatching { sh.haven.core.tunnel.CloudflareAccessConfigBlob.parse(it) }.getOrNull()
+        embeddedCloudflareTunnel
+            ?.takeIf { it.type == sh.haven.core.data.db.entities.TunnelConfigType.CLOUDFLARE_ACCESS.name }
+            ?.configText
+            ?.let {
+                runCatching { sh.haven.core.tunnel.CloudflareAccessConfigBlob.parse(it) }.getOrNull()
+            }
+    }
+    val initialStunnelBlob = remember(embeddedCloudflareTunnel?.id) {
+        embeddedCloudflareTunnel
+            ?.takeIf { it.type == sh.haven.core.data.db.entities.TunnelConfigType.STUNNEL.name }
+            ?.configText
+            ?.let {
+                runCatching { sh.haven.core.tunnel.StunnelConfigBlob.parse(it) }.getOrNull()
+            }
+    }
+    var stunnelForm by remember(existing?.id) {
+        mutableStateOf(
+            if (initialStunnelBlob != null) {
+                sh.haven.feature.tunnel.StunnelForm.from(initialStunnelBlob)
+            } else if (seed?.isTls == true && seed.host.isNotBlank()) {
+                sh.haven.feature.tunnel.StunnelForm(
+                    server = "${seed.host}:${if (seed.port > 0) seed.port else 443}",
+                )
+            } else {
+                sh.haven.feature.tunnel.StunnelForm()
+            },
+        )
+    }
+    var stunnelStateRestored by remember(existing?.id) { mutableStateOf(initialStunnelBlob != null) }
+    LaunchedEffect(initialStunnelBlob) {
+        val blob = initialStunnelBlob ?: return@LaunchedEffect
+        if (stunnelStateRestored) return@LaunchedEffect
+        stunnelStateRestored = true
+        stunnelForm = sh.haven.feature.tunnel.StunnelForm.from(blob)
+    }
+    val dialogCtxForStunnel = LocalContext.current
+    val stunnelCaFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = dialogCtxForStunnel.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
+            } ?: return@rememberLauncherForActivityResult
+            stunnelForm = stunnelForm.copy(caPem = text)
         }
     }
     var useCloudflareTunnel by rememberSaveable {
@@ -613,7 +669,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = proxyExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = proxyExpanded,
@@ -755,6 +811,18 @@ fun ConnectionEditDialog(
                                     onClick = {
                                         proxyExpanded = false
                                         onManageTunnels(sh.haven.core.data.db.entities.TunnelConfigType.ANYCONNECT)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "+ New stunnel (TLS) tunnel",
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    onClick = {
+                                        proxyExpanded = false
+                                        onManageTunnels(sh.haven.core.data.db.entities.TunnelConfigType.STUNNEL)
                                     },
                                 )
                                 DropdownMenuItem(
@@ -1172,6 +1240,7 @@ fun ConnectionEditDialog(
                     "SSH" to "SSH",
                     "MOSH" to "Mosh",
                     "ET" to "Eternal Terminal",
+                    "TLS" to "TLS (stunnel)",
                     "LOCAL" to "Local Shell",
                     "GUEST" to "Linux Guest (UML)",
                     "BTSERIAL" to "Bluetooth Serial",
@@ -1231,7 +1300,7 @@ fun ConnectionEditDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(transportExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
                     ExposedDropdownMenu(
                         expanded = transportExpanded,
@@ -1247,6 +1316,7 @@ fun ConnectionEditDialog(
                                     val defaultPort = when (value) {
                                         "VNC" -> "5900"
                                         "GLKVM" -> "443"
+                                        "TLS" -> "443"
                                         "RDP" -> "3389"
                                         "SPICE" -> "5900"
                                         "SMB" -> "445"
@@ -1281,6 +1351,7 @@ fun ConnectionEditDialog(
                                 "RCLONE" -> "My Google Drive"
                                 "EMAIL" -> "My Mail"
                                 "OPENAI" -> "My AI Endpoint"
+                                "TLS" -> "My TLS Tunnel"
                                 "RETICULUM" -> "My Node"
                                 else -> "My Server"
                             }
@@ -1364,7 +1435,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(groupExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = groupExpanded,
@@ -1495,7 +1566,7 @@ fun ConnectionEditDialog(
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(distroExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             )
                             ExposedDropdownMenu(
                                 expanded = distroExpanded,
@@ -1606,7 +1677,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(providerExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = providerExpanded,
@@ -1809,7 +1880,7 @@ fun ConnectionEditDialog(
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(presetExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             )
                             ExposedDropdownMenu(
                                 expanded = presetExpanded,
@@ -2000,7 +2071,7 @@ fun ConnectionEditDialog(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = openaiProtocolExpanded,
@@ -2138,7 +2209,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(depthExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = depthExpanded,
@@ -2241,6 +2312,40 @@ fun ConnectionEditDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (rdpUseNla) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = rdpUseKerberos,
+                                onCheckedChange = { rdpUseKerberos = it },
+                            )
+                            Text(
+                                stringResource(R.string.connections_toggle_rdp_kerberos),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.connections_helper_rdp_kerberos),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (rdpUseKerberos) {
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedTextField(
+                                value = rdpKdcUrl,
+                                onValueChange = { rdpKdcUrl = it },
+                                label = { Text(stringResource(R.string.connections_field_rdp_kdc_optional)) },
+                                placeholder = { Text("dc01.corp.local:88") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                stringResource(R.string.connections_helper_rdp_kdc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     // Colour-depth picker. Empirical matrix from #109:
                     //   16-bit: works on everything (slow on Windows)
@@ -2269,7 +2374,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rdpDepthExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = rdpDepthExpanded,
@@ -2316,7 +2421,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(rdpAudioExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = rdpAudioExpanded,
@@ -2561,6 +2666,11 @@ fun ConnectionEditDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
+                    SpiceCompressionPicker(
+                        selectedCompression = spiceCompression,
+                        onSelect = { spiceCompression = it },
+                    )
+                    Spacer(Modifier.height(8.dp))
                     DesktopKeyboardLayoutPicker(
                         selectedLayout = keyboardLayout,
                         helperText = stringResource(R.string.connections_helper_keyboard_layout_spice),
@@ -2630,7 +2740,7 @@ fun ConnectionEditDialog(
                             label = { Text(stringResource(R.string.connections_field_glkvm_layout)) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(layoutExpanded) },
                         )
                         ExposedDropdownMenu(
@@ -2722,7 +2832,7 @@ fun ConnectionEditDialog(
                                 }} else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
                             )
                             if (filteredSmbHosts.isNotEmpty()) {
                                 ExposedDropdownMenu(
@@ -2848,8 +2958,51 @@ fun ConnectionEditDialog(
                         },
                         onCarrierChange = { smbSshProfileId = it },
                     )
+                } else if (connectionType == "TLS") {
+                    val tunnelVm: TunnelViewModel = hiltViewModel()
+                    val stunnelProbeState by tunnelVm.stunnelProbeState.collectAsState()
+                    val stunnelCarriers = remember(tunnelConfigs, existing?.tunnelConfigId, existing?.id) {
+                        tunnelConfigs.filter {
+                            it.id != existing?.tunnelConfigId &&
+                                it.ownerProfileId != existing?.id &&
+                                it.type != sh.haven.core.data.db.entities.TunnelConfigType.CLOUDFLARE_ACCESS.name &&
+                                it.type != sh.haven.core.data.db.entities.TunnelConfigType.STUNNEL.name
+                        }
+                    }
+                    ConnectionSection(stringResource(R.string.connections_section_connection))
+                    sh.haven.feature.tunnel.StunnelFields(
+                        form = stunnelForm,
+                        carrierTunnels = stunnelCarriers,
+                        probeState = stunnelProbeState,
+                        onLoadCaFile = { stunnelCaFileLauncher.launch(arrayOf("*/*")) },
+                        onProbe = { verifyTrust ->
+                            tunnelVm.probeStunnel(stunnelForm, verifyTrust) { fetchedPin ->
+                                stunnelForm = stunnelForm.copy(
+                                    trustMode = if (stunnelForm.trustMode == sh.haven.core.tunnel.StunnelTrustMode.SYSTEM_CA) {
+                                        sh.haven.core.tunnel.StunnelTrustMode.PINNED_CERT
+                                    } else {
+                                        stunnelForm.trustMode
+                                    },
+                                    pinnedSha256 = fetchedPin,
+                                )
+                            }
+                        },
+                        onChange = { stunnelForm = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                        showLocalPortField = false,
+                    )
                 } else if (connectionType == "SSH") {
                     CollapsibleSection(stringResource(R.string.connections_section_connection), secConnectionExpanded, { secConnectionExpanded = !secConnectionExpanded }) {
+                    if (existing == null && onImportSshHosts != null) {
+                        OutlinedButton(
+                            onClick = onImportSshHosts,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.ssh_import_menu))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
                     // Discovered hosts — filter by typed prefix
                     val filteredHosts = remember(discoveredHosts, host) {
                         val prefix = host.lowercase()
@@ -2959,7 +3112,7 @@ fun ConnectionEditDialog(
                                 }} else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
                             )
                             if (filteredHosts.isNotEmpty()) {
                                 ExposedDropdownMenu(
@@ -3076,7 +3229,7 @@ fun ConnectionEditDialog(
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = jumpExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             )
                             ExposedDropdownMenu(
                                 expanded = jumpExpanded,
@@ -3160,7 +3313,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(smExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = smExpanded,
@@ -3373,7 +3526,7 @@ fun ConnectionEditDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = usbExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = usbExpanded,
@@ -3707,7 +3860,7 @@ fun ConnectionEditDialog(
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(identityExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             )
                             ExposedDropdownMenu(
                                 expanded = identityExpanded,
@@ -3748,14 +3901,12 @@ fun ConnectionEditDialog(
                         description = stringResource(R.string.connections_helper_forward_agent),
                     )
 
-                    // Address family (#137) — for networks where one of A or
-                    // AAAA resolves but doesn't route. Per-connection.
+                    // Address family (#137, #927) — for networks where one of A
+                    // or AAAA resolves but doesn't route. Per-connection;
+                    // rendered as a dropdown matching adjacent fields so 5
+                    // labels ("IPv6 preferred") don't wrap into a tall 2-line
+                    // segmented row.
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.connection_address_family_label),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(Modifier.height(4.dp))
                     val addressFamilyOptions = listOf(
                         "AUTO" to stringResource(R.string.connection_address_family_auto),
                         "IPV4_ONLY" to stringResource(R.string.connection_address_family_ipv4_only),
@@ -3763,34 +3914,46 @@ fun ConnectionEditDialog(
                         "IPV6_PREFERRED" to stringResource(R.string.connection_address_family_ipv6_preferred),
                         "IPV4_PREFERRED" to stringResource(R.string.connection_address_family_ipv4_preferred),
                     )
-                    // Five options can exceed a portrait width; scroll rather than clip.
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                    ) {
-                        addressFamilyOptions.forEachIndexed { index, (key, label) ->
-                            SegmentedButton(
-                                selected = addressFamily == key,
-                                onClick = { addressFamily = key },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = addressFamilyOptions.size,
-                                ),
-                            ) { Text(label) }
-                        }
-                    }
+                    val selectedFamilyLabel = addressFamilyOptions
+                        .firstOrNull { it.first == addressFamily }
+                        ?.second
+                        ?: stringResource(R.string.connection_address_family_auto)
                     val familyHint = when (addressFamily) {
                         "IPV4_ONLY" -> stringResource(R.string.connection_address_family_ipv4_hint)
                         "IPV6_ONLY" -> stringResource(R.string.connection_address_family_ipv6_hint)
                         else -> null
                     }
-                    if (familyHint != null) {
-                        Text(
-                            familyHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    var addressFamilyExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(
+                        expanded = addressFamilyExpanded,
+                        onExpandedChange = { addressFamilyExpanded = it },
+                    ) {
+                        OutlinedTextField(
+                            value = selectedFamilyLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.connection_address_family_label)) },
+                            supportingText = familyHint?.let { hint -> { Text(hint) } },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(addressFamilyExpanded) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
+                        ExposedDropdownMenu(
+                            expanded = addressFamilyExpanded,
+                            onDismissRequest = { addressFamilyExpanded = false },
+                        ) {
+                            addressFamilyOptions.forEach { (key, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        addressFamily = key
+                                        addressFamilyExpanded = false
+                                    },
+                                )
+                            }
+                        }
                     }
 
                     // Local bind address (#636, ssh -b) — pin multi-homed
@@ -3995,7 +4158,7 @@ fun ConnectionEditDialog(
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(savedDepthExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             )
                             ExposedDropdownMenu(
                                 expanded = savedDepthExpanded,
@@ -4210,7 +4373,7 @@ fun ConnectionEditDialog(
                     ConnectionSection(stringResource(R.string.connections_section_routing))
                     routingBody()
                 }
-                if (connectionType in setOf("VNC", "RDP", "SPICE", "GLKVM", "SMB", "EMAIL", "OPENAI")) {
+                if (connectionType in setOf("VNC", "RDP", "SPICE", "GLKVM", "SMB", "EMAIL", "OPENAI", "TLS")) {
                     ConnectionSection(stringResource(R.string.connections_section_port_knock))
                     portKnockBody()
                     ConnectionSection(stringResource(R.string.connections_section_spa))
@@ -4234,9 +4397,14 @@ fun ConnectionEditDialog(
                 portKnockSequence,
                 portKnockDelayMs.toIntOrNull() ?: KnockSequence.DEFAULT_DELAY_MS,
             ).isSuccess
+            val validatedStunnelBlob = if (connectionType == "TLS") {
+                stunnelForm.toValidatedBlob(existing?.tunnelConfigId).getOrNull()
+            } else {
+                null
+            }
             val proxyOk = (connectionType == "SSH" && useCloudflareTunnel) ||
                 (connectionType == "OPENAI" && aiRouteMode != "NONE") ||
-                connectionType in setOf("LOCAL", "GUEST", "BTSERIAL", "BLESERIAL", "USBSERIAL", "RCLONE", "RETICULUM") ||
+                connectionType in setOf("LOCAL", "GUEST", "BTSERIAL", "BLESERIAL", "USBSERIAL", "RCLONE", "RETICULUM", "TLS") ||
                 proxyComplete(proxyType, proxyHost)
             val canSave = knockOk && proxyOk && when (connectionType) {
                 "LOCAL" -> true // No host/auth needed
@@ -4257,6 +4425,7 @@ fun ConnectionEditDialog(
                 "EMAIL" -> emailUsername.isNotBlank() && emailPassword.isNotBlank() &&
                     (!emailProvider.equals("imap", ignoreCase = true) || emailServer.isNotBlank())
                 "OPENAI" -> host.isNotBlank() && aiRouteComplete(aiRouteMode, aiRouteCarrierId)
+                "TLS" -> validatedStunnelBlob != null
                 else -> destinationHash.length == 32 && (localSideband || rnsHost.isNotBlank())
             }
             // Build the profile from the current form state. Shared by Save
@@ -4421,6 +4590,8 @@ fun ConnectionEditDialog(
                                 rdpSshForward = rdpSshForward,
                                 rdpSshProfileId = tunnelCarrierForSave(rdpSshForward, rdpSshProfileId),
                                 rdpUseNla = rdpUseNla,
+                                rdpUseKerberos = rdpUseNla && rdpUseKerberos,
+                                rdpKdcUrl = rdpKdcUrl.trim().ifBlank { null },
                                 rdpColorDepth = rdpColorDepth,
                                 rdpClipboard = rdpClipboard,
                                 rdpAudioMode = rdpAudioMode,
@@ -4463,6 +4634,7 @@ fun ConnectionEditDialog(
                                 spicePassword = spicePassword.ifBlank { null },
                                 spiceSshForward = spiceSshForward,
                                 spiceSshProfileId = tunnelCarrierForSave(spiceSshForward, spiceSshProfileId),
+                                spiceCompression = spiceCompression,
                                 keyboardLayout = keyboardLayout.ifBlank { null },
                                 colorTag = colorTag,
                                 groupId = groupId,
@@ -4672,6 +4844,37 @@ fun ConnectionEditDialog(
                             ).withRoutingSelection(
                                 proxyType, proxyHost, proxyPort, proxyUser, proxyPassword, tunnelConfigId,
                             )
+                        } else if (connectionType == "TLS") {
+                            val endpoint = sh.haven.core.tunnel.StunnelConfigBlob.parseEndpoint(stunnelForm.server)
+                            val tlsHost = endpoint?.first ?: host.trim()
+                            val tlsPort = endpoint?.second ?: 443
+                            (existing ?: ConnectionProfile(
+                                label = label,
+                                host = tlsHost,
+                                port = tlsPort,
+                                username = "",
+                            )).copy(
+                                label = label.ifBlank { "TLS: $tlsHost:$tlsPort" },
+                                host = tlsHost,
+                                port = tlsPort,
+                                username = "",
+                                connectionType = "TLS",
+                                colorTag = colorTag,
+                                groupId = groupId,
+                                identityId = null,
+                                portKnockSequence = portKnockSequence.ifBlank { null },
+                                portKnockDelayMs = portKnockDelayMs.toIntOrNull()
+                                    ?.coerceAtLeast(0) ?: KnockSequence.DEFAULT_DELAY_MS,
+                                spaKey = spaKey.ifBlank { null },
+                                spaKeyBase64 = spaKeyBase64,
+                                spaHmacKey = spaHmacKey.ifBlank { null },
+                                spaHmacKeyBase64 = spaHmacKeyBase64,
+                                spaAccessSpec = spaAccessSpec.ifBlank { null },
+                                spaAllowMode = spaAllowMode,
+                                spaExplicitIp = spaExplicitIp.ifBlank { null },
+                                spaPort = spaPort.toIntOrNull()?.takeIf { it in 1..65535 }
+                                    ?: SpaConfig.DEFAULT_SPA_PORT,
+                            )
                         } else if (connectionType == "SSH") {
                             // CF tunnel transport forces port 22 (the tunnel
                             // dial ignores port; this keeps downstream consumers
@@ -4813,7 +5016,7 @@ fun ConnectionEditDialog(
                 // ever being written. Only for the add/prefill dialog — an
                 // edited profile already exists, so "without saving" is
                 // meaningless there.
-                if (onQuickConnect != null && existing == null) {
+                if (onQuickConnect != null && existing == null && connectionType != "TLS") {
                     TextButton(
                         onClick = { onQuickConnect(buildProfile().also { it.ephemeral = true }) },
                         enabled = canSave,
@@ -4842,7 +5045,12 @@ fun ConnectionEditDialog(
                         // toggle is gated on mcpEnabled). For other transports or
                         // when MCP is off, report false so the screen tears down
                         // any stale rule.
-                        onSave(profile, cfInput, mcpReverseTunnel && mcpEnabled && selectedTransport == "SSH")
+                        onSave(
+                            profile,
+                            cfInput,
+                            mcpReverseTunnel && mcpEnabled && selectedTransport == "SSH",
+                            validatedStunnelBlob,
+                        )
                     },
                     enabled = canSave,
                 ) {
@@ -5034,6 +5242,7 @@ private fun friendlyTunnelTypeLabel(t: sh.haven.core.data.db.entities.TunnelConf
         sh.haven.core.data.db.entities.TunnelConfigType.YGGDRASIL -> "Yggdrasil"
         sh.haven.core.data.db.entities.TunnelConfigType.OPENVPN -> "OpenVPN"
         sh.haven.core.data.db.entities.TunnelConfigType.ANYCONNECT -> "AnyConnect"
+        sh.haven.core.data.db.entities.TunnelConfigType.STUNNEL -> "stunnel (TLS)"
     }
 
 /**
@@ -5126,7 +5335,7 @@ private fun SshTunnelBlock(
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(sshExpanded) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
             )
             ExposedDropdownMenu(
                 expanded = sshExpanded,
@@ -5189,7 +5398,7 @@ private fun AiRouteBlock(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(
             expanded = modeExpanded,
@@ -5236,7 +5445,7 @@ private fun AiRouteBlock(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
                     ExposedDropdownMenu(
                         expanded = reticulumExpanded,
@@ -5626,7 +5835,7 @@ private fun BtSerialDeviceField(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             devices.forEach { (address, name) ->
@@ -5757,7 +5966,7 @@ private fun BleSerialDeviceField(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             entries.forEach { (address, name) ->
@@ -5836,7 +6045,7 @@ private fun UsbSerialDeviceField(
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 devices.forEach { (key, name) ->
@@ -5926,7 +6135,7 @@ private fun SerialOptionDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (value, text) ->
@@ -5985,6 +6194,39 @@ private fun DesktopKeyboardLayoutPicker(
     Spacer(Modifier.height(4.dp))
     Text(
         helperText,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun SpiceCompressionPicker(
+    selectedCompression: String,
+    onSelect: (String) -> Unit,
+) {
+    val autoLabel = stringResource(R.string.connections_spice_compression_auto)
+    val offLabel = stringResource(R.string.connections_spice_compression_off)
+    val options = remember(autoLabel, offLabel) {
+        listOf(
+            "AUTO" to autoLabel,
+            "LZ4" to "LZ4",
+            "AUTO_LZ" to "Auto LZ",
+            "AUTO_GLZ" to "Auto GLZ",
+            "QUIC" to "QUIC",
+            "GLZ" to "GLZ",
+            "LZ" to "LZ",
+            "OFF" to offLabel,
+        )
+    }
+    SerialOptionDropdown(
+        label = stringResource(R.string.connections_field_spice_compression),
+        options = options,
+        selectedValue = selectedCompression.uppercase(),
+        onSelect = onSelect,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        stringResource(R.string.connections_helper_spice_compression),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

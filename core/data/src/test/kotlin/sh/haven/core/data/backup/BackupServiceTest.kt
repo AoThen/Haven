@@ -1219,6 +1219,8 @@ class BackupServiceTest {
             rdpSshForward = true,
             rdpSshProfileId = "rdp-ssh-99",
             rdpUseNla = false,
+            rdpUseKerberos = true,
+            rdpKdcUrl = "tcp://dc01.corp.example:88",
             rdpColorDepth = 24,
             rdpClipboard = true,
             rdpAudioMode = "PLAY_ON_SERVER",
@@ -1230,6 +1232,7 @@ class BackupServiceTest {
             spicePassword = "spice-secret",
             spiceSshForward = true,
             spiceSshProfileId = "spice-ssh-99",
+            spiceCompression = "LZ4",
             keyboardLayout = "es-ES",
             glkvmPort = 8443,
             glkvmPassword = "glkvm-secret",
@@ -1316,7 +1319,7 @@ class BackupServiceTest {
         val defaults = ConnectionProfile(id = "default-id", label = "Default", host = "default.host", username = "default-user")
         val persistedFields = ConnectionProfile::class.java.declaredFields
             .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && !it.isSynthetic && it.name != "ephemeral" }
-        assertEquals(127, persistedFields.size)
+        assertEquals(130, persistedFields.size)
         for (field in persistedFields) {
             field.isAccessible = true
             org.junit.Assert.assertNotEquals(
@@ -1357,6 +1360,8 @@ class BackupServiceTest {
         val legacyEnc = encryptForTest(legacyJson.toString().toByteArray(Charsets.UTF_8), "pw")
         service.import(legacyEnc, "pw")
         assertEquals(32, captured.captured.rdpColorDepth)
+        assertEquals(false, captured.captured.rdpUseKerberos)
+        assertEquals(null, captured.captured.rdpKdcUrl)
         assertEquals(false, captured.captured.rdpClipboard)
         assertEquals("PLAY_ON_DEVICE", captured.captured.rdpAudioMode)
         assertEquals(null, captured.captured.rdpSharedFolderUri)

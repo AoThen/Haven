@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     // BiometricPrompt, and posts the decision back. Foreground tracking
     // mirrors AgentConsentManager (fail-closed when backgrounded).
     @Inject lateinit var biometricGate: sh.haven.core.data.keystore.BiometricGate
+    @Inject lateinit var agentSignApprover: sh.haven.app.agentsign.AgentSignApprover
     // Workspace launcher (singleton) — invoked when a launcher
     // long-press shortcut routes the workspace id through onCreate /
     // onNewIntent.
@@ -179,6 +180,20 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    // Forwarded-agent sign prompts track visibility on start/stop, not
+    // resume/pause: the system BiometricPrompt sheet pauses this activity,
+    // and treating that as "background" posted a notification on top of the
+    // prompt the user was already answering.
+    override fun onStart() {
+        super.onStart()
+        agentSignApprover.setForegroundActive(true)
+    }
+
+    override fun onStop() {
+        agentSignApprover.setForegroundActive(false)
+        super.onStop()
+    }
+
     /** Last deep-link URI handled, with its elapsed-realtime stamp. See [isFreshDeepLink]. */
     private var lastDeepLink: Pair<String, Long>? = null
 
@@ -197,6 +212,58 @@ class MainActivity : AppCompatActivity() {
         handleOpenAgentLogExtra(intent)
         handleTaskerRunIntent(intent)
         handleBackupShortcutIntent(intent)
+        handleShareIntakeResult(intent)
+    }
+
+    /**
+     * Share-intake result (#959): ShareIntakeActivity copied files shared
+     * from another app into public Downloads and forwards here with the
+     * destination directory and a localized message. Opens the Files tab
+     * there and shows the snackbar. Extras are consumed so a rotation — or
+     * the second delivery path (direct handoff vs forwarded intent, see
+     * ShareIntakeActivity) — cannot re-fire it.
+     */
+    fun handleShareIntakeResult(intent: Intent?) {
+        val dir = intent?.getStringExtra(ShareIntakeActivity.EXTRA_SHARE_RESULT_DIR) ?: return
+        val message = intent.getStringExtra(ShareIntakeActivity.EXTRA_SHARE_RESULT_MESSAGE)
+        val names = intent.getStringArrayExtra(ShareIntakeActivity.EXTRA_SHARE_RESULT_NAMES)
+        intent.removeExtra(ShareIntakeActivity.EXTRA_SHARE_RESULT_DIR)
+        intent.removeExtra(ShareIntakeActivity.EXTRA_SHARE_RESULT_MESSAGE)
+        intent.removeExtra(ShareIntakeActivity.EXTRA_SHARE_RESULT_NAMES)
+        // #959 step 7: a single shared archive is auto-presented in the
+        // extraction overlay — the same latched command path the MCP verbs
+        // use, so a cold start (share → Haven not yet running) still lands.
+        // Everything else (multiple files, non-archives) keeps the Files-tab
+        // navigation + snackbar behavior.
+        val singleArchive = names?.singleOrNull()?.takeIf(::isArchiveFileName)
+        MainScope().launch {
+            if (singleArchive != null) {
+                agentUiCommandBus.emit(
+                    sh.haven.core.data.agent.AgentUiCommand.OpenArchiveExtraction(
+                        "local",
+                        "$dir/$singleArchive",
+                    ),
+                )
+            } else {
+                agentUiCommandBus.emit(
+                    sh.haven.core.data.agent.AgentUiCommand.NavigateToSftpPath("local", dir),
+                )
+            }
+        }
+        message?.let {
+            userMessageBus.emit(
+                sh.haven.core.data.message.UserMessage(
+                    it,
+                    sh.haven.core.data.message.UserMessage.Severity.INFO,
+                ),
+            )
+        }
+    }
+
+    /** #959: extension gate for the share-intake auto-present (case-insensitive). */
+    private fun isArchiveFileName(name: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return ext == "zip" || ext == "7z" || ext == "rar"
     }
 
     /**
@@ -527,6 +594,7 @@ class MainActivity : AppCompatActivity() {
         handleOpenAgentLogExtra(intent)
         handleTaskerRunIntent(intent)
         handleBackupShortcutIntent(intent)
+        handleShareIntakeResult(intent)
         setContent {
             // Tasker overlay run (#367): deferred here so the ConnectionsViewModel
             // is subscribed to the command bus before the coordinator connects.
@@ -678,6 +746,8 @@ class MainActivity : AppCompatActivity() {
                         // BiometricPrompt; the result resumes the
                         // suspending fetch caller.
                         sh.haven.app.agent.BiometricGateHost()
+                        // Forwarded SSH agent key-use requests (Tap / Fingerprint).
+                        sh.haven.app.agentsign.AgentSignHost()
                         // VPN sign-in questions (AnyConnect SMS code / unstored
                         // password) — published by TunnelAuthBroker, possibly
                         // from a background re-login, answered here.

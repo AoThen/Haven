@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.haven.core.data.repository.ProotInstallLogRepository
@@ -26,10 +27,15 @@ import sh.haven.core.local.proot.DistroCatalog
 import sh.haven.core.local.proot.LaunchSpec
 import sh.haven.core.local.proot.MirrorCatalog
 import sh.haven.core.local.proot.MirrorRegion
+import sh.haven.core.local.proot.OciImageClient
+import sh.haven.core.local.proot.OciImageMetadata
+import sh.haven.core.local.proot.OciImageRef
+import sh.haven.core.local.proot.OciRegistryException
 import sh.haven.core.local.proot.PackageFamily
 import sh.haven.core.local.proot.PackageOps
 import sh.haven.core.local.proot.RootfsFormat
 import sh.haven.core.local.proot.RootfsSource
+import sh.haven.core.local.proot.detectRootfsPackageFamily
 import sh.haven.core.security.CredentialEncryption
 import java.io.BufferedInputStream
 import java.io.File
@@ -74,6 +80,17 @@ private const val PREF_MARKERS_BACKFILLED = "install_markers_backfilled_v1"
 internal const val ROOTFS_READY_MARKER = ".haven-rootfs-ready"
 
 /**
+ * Marker written when rootfs extraction/bootstrap begins and removed once
+ * [ROOTFS_READY_MARKER] commits (#840). Lets [ProotManager.startupInitJob]
+ * detect an install killed in the background by Android and surface a
+ * resumable Retry banner instead of silently reverting to "install distro first".
+ */
+internal const val ROOTFS_INSTALLING_MARKER = ".haven-rootfs-installing"
+
+/** Monotonic guest desktop config schema stamp (`root/.haven-desktop-config-version`, #840). */
+internal const val DESKTOP_CONFIG_SCHEMA_VERSION = 2
+
+/**
  * Foreign-arch marker (#325): holds the rootfs ABI (an [Arch.abi] value, e.g.
  * `x86_64`) when the rootfs is a different architecture than the host and its
  * binaries must be run through a host-side qemu-user loader. Absent = host-arch
@@ -94,6 +111,9 @@ internal const val ROOTFS_ARCH_MARKER = ".haven-rootfs-arch"
  */
 internal const val ROOTFS_TAR_ATTRS_FILE = ".haven-tar-attrs"
 
+/** OCI / Docker image config & digest sidecar stored at `<rootfs>/.haven-oci.json` (#863). */
+internal const val ROOTFS_OCI_METADATA_FILE = ".haven-oci.json"
+
 internal data class TarEntryAttrs(
     val mode: Int,
     val uid: Long = 0L,
@@ -108,6 +128,7 @@ internal data class TarEntryAttrs(
 
 private val INTERNAL_ROOTFS_MARKERS = setOf(
     ROOTFS_READY_MARKER,
+    ROOTFS_INSTALLING_MARKER,
     ROOTFS_ARCH_MARKER,
     ROOTFS_TAR_ATTRS_FILE,
     ".l2s",
@@ -278,10 +299,15 @@ internal fun applyLastModifiedMillis(file: File, mtimeMillis: Long) {
  * usable rootfs want [isRootfsComplete] instead.
  */
 internal fun rootfsFilesPresent(rootfsDir: File): Boolean =
-    java.nio.file.Files.exists(
-        File(rootfsDir, "bin/sh").toPath(),
-        java.nio.file.LinkOption.NOFOLLOW_LINKS,
-    ) && (
+    (
+        java.nio.file.Files.exists(
+            File(rootfsDir, "bin/sh").toPath(),
+            java.nio.file.LinkOption.NOFOLLOW_LINKS,
+        ) || java.nio.file.Files.exists(
+            File(rootfsDir, "usr/bin/sh").toPath(),
+            java.nio.file.LinkOption.NOFOLLOW_LINKS,
+        )
+        ) && (
         !java.nio.file.Files.exists(
             File(rootfsDir, "usr/bin/apt").toPath(),
             java.nio.file.LinkOption.NOFOLLOW_LINKS,
@@ -524,6 +550,7 @@ internal class PackageInstallProgressTracker {
         private set
     private var downloadedCount: Int = 0
     private var installedCount: Int = 0
+    private val seenPacmanDownloads = HashSet<String>()
 
     fun onLine(rawLine: String): Pair<String, Float?>? {
         val line = rawLine.trim()
@@ -570,6 +597,7 @@ internal class PackageInstallProgressTracker {
                 totalPackages = count
                 downloadedCount = 0
                 installedCount = 0
+                seenPacmanDownloads.clear()
                 return "Resolving $count packages..." to 0.05f
             }
         }
@@ -577,25 +605,32 @@ internal class PackageInstallProgressTracker {
             return "Downloading packages..." to 0.08f
         }
         if (rawLine.startsWith(" ") && line.endsWith(" downloading...")) {
-            val pkg = line.removeSuffix(" downloading...").trim()
-            downloadedCount++
+            val pkg = line.removeSuffix(" downloading...").trim().removeSuffix(".sig")
+            // libalpm downloads `<pkg>.pkg.tar.zst` and `<pkg>.pkg.tar.zst.sig`
+            // as separate payloads, and pacman's `clean_filename()` strips both
+            // at `.pkg` so each package emits `" <pkg> downloading..."` twice
+            // (#840). Deduplicate per transaction so the counter advances 1..N.
+            if (!seenPacmanDownloads.add(pkg)) return null
+            downloadedCount = seenPacmanDownloads.size
+            val shownCount = if (totalPackages > 0) downloadedCount.coerceAtMost(totalPackages) else downloadedCount
             val frac = if (totalPackages > 0) {
-                (0.08f + 0.42f * (downloadedCount.toFloat() / totalPackages).coerceAtMost(1f))
+                (0.08f + 0.42f * (shownCount.toFloat() / totalPackages).coerceAtMost(1f))
             } else {
                 null
             }
-            val suffix = if (totalPackages > 0) " ($downloadedCount/$totalPackages)" else ""
+            val suffix = if (totalPackages > 0) " ($shownCount/$totalPackages)" else ""
             return "Downloading $pkg$suffix..." to frac
         }
         if (line.startsWith("installing ") || line.startsWith("upgrading ") || line.startsWith("reinstalling ")) {
             val pkg = line.substringAfter(' ').removeSuffix("...").trim()
             installedCount++
+            val shownCount = if (totalPackages > 0) installedCount.coerceAtMost(totalPackages) else installedCount
             val frac = if (totalPackages > 0) {
-                (0.50f + 0.45f * (installedCount.toFloat() / totalPackages).coerceAtMost(1f))
+                (0.50f + 0.45f * (shownCount.toFloat() / totalPackages).coerceAtMost(1f))
             } else {
                 null
             }
-            val suffix = if (totalPackages > 0) " ($installedCount/$totalPackages)" else ""
+            val suffix = if (totalPackages > 0) " ($shownCount/$totalPackages)" else ""
             return "Installing $pkg$suffix..." to frac
         }
         if (line.startsWith(":: Running post-transaction hooks")) {
@@ -611,6 +646,7 @@ internal class PackageInstallProgressTracker {
                 totalPackages = sum
                 downloadedCount = 0
                 installedCount = 0
+                seenPacmanDownloads.clear()
                 return "Downloading $sum packages..." to 0.05f
             }
         }
@@ -745,8 +781,39 @@ class ProotManager constructor(
     private val _state = MutableStateFlow<SetupState>(SetupState.NotInstalled)
     val state: StateFlow<SetupState> = _state.asStateFlow()
 
+    /**
+     * Bumped whenever installed distros, custom distros, active distro, or
+     * installed desktop markers change (#840), so Compose UI reading
+     * [installedDistros] / [availableDistros] / [availableForeignDistros] /
+     * [installedDesktops] recomposes reliably under Strong Skipping.
+     */
+    private val _catalogRev = MutableStateFlow(0)
+    val catalogRev: StateFlow<Int> = _catalogRev.asStateFlow()
+
+    private fun bumpCatalogRev() {
+        _catalogRev.update { it + 1 }
+    }
+
     private val prefs by lazy {
         context.getSharedPreferences("proot-manager", Context.MODE_PRIVATE)
+    }
+
+    internal val appContextForTests: Context get() = context
+    internal val prootBaseDir: File get() = File(context.filesDir, "proot")
+    internal val appCacheDir: File get() = context.cacheDir
+
+    @Volatile
+    private var ociContainerManagerInitialized = false
+
+    /** Supervised OCI container & `docker-compose.yml` engine (#863). */
+    val ociContainerManager: OciContainerManager by lazy {
+        ociContainerManagerInitialized = true
+        OciContainerManager(context, this)
+    }
+
+    /** `SO_PEERCRED`-authenticated Unix socket bridge for in-guest `docker` / `haven-docker` (#863). */
+    val ociBridgeServer: OciBridgeServer by lazy {
+        OciBridgeServer(context, ociContainerManager)
     }
 
     private val _activeDistroId = MutableStateFlow(
@@ -770,14 +837,27 @@ class ProotManager constructor(
      * Setting this to a distro that has no rootfs installed yet is
      * fine — the next [installRootfs] call will download it.
      */
-    fun setActiveDistroId(id: String) {
+    fun setActiveDistroId(id: String, preserveErrorState: Boolean = false) {
         require(DistroCatalog.lookup(id) != null) { "Unknown distro id: $id" }
-        if (id == _activeDistroId.value) return
-        prefs.edit().putString(PREF_ACTIVE_DISTRO_ID, id).apply()
-        _activeDistroId.value = id
-        // Re-evaluate ready state for the new active rootfs
-        _state.value = if (isReady) SetupState.Ready else SetupState.NotInstalled
-        Log.d(TAG, "Active distro switched to $id")
+        val changed = id != _activeDistroId.value
+        if (changed) {
+            prefs.edit().putString(PREF_ACTIVE_DISTRO_ID, id).apply()
+            _activeDistroId.value = id
+        }
+        // Re-evaluate ready state even when id == _activeDistroId.value (e.g.
+        // after an install finishes or startupInitJob completes), unless an
+        // install is currently in flight or we are reverting activeDistroId
+        // while preserving an Error banner (#840).
+        val inFlight = _state.value is SetupState.Downloading ||
+            _state.value is SetupState.Extracting ||
+            _state.value is SetupState.Initializing
+        if (!inFlight && !(preserveErrorState && _state.value is SetupState.Error)) {
+            _state.value = if (isReady) SetupState.Ready else SetupState.NotInstalled
+        }
+        bumpCatalogRev()
+        if (changed) {
+            Log.d(TAG, "Active distro switched to $id")
+        }
     }
 
     /** The active [Distro] looked up from [DistroCatalog]. */
@@ -1584,6 +1664,7 @@ class ProotManager constructor(
             verifyBinary = "usr/bin/sway",
             startCommands = "",
             sizeEstimate = "~60MB",
+            extraBinaries = listOf("usr/bin/swaybg", "usr/bin/wayvnc", "usr/bin/foot"),
             isWayland = true,
         ),
         HYPRLAND(
@@ -1705,8 +1786,14 @@ class ProotManager constructor(
      */
     fun installedDesktopsFor(distroId: String): Set<DesktopEnvironment> {
         val rootfs = rootfsDirFor(distroId)
-        val binSh = File(rootfs, "bin/sh").toPath()
-        if (!java.nio.file.Files.exists(binSh, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        val hasShell = java.nio.file.Files.exists(
+            File(rootfs, "bin/sh").toPath(),
+            java.nio.file.LinkOption.NOFOLLOW_LINKS,
+        ) || java.nio.file.Files.exists(
+            File(rootfs, "usr/bin/sh").toPath(),
+            java.nio.file.LinkOption.NOFOLLOW_LINKS,
+        )
+        if (!hasShell) {
             return emptySet()
         }
         return installedDesktopsInRootfs(rootfs)
@@ -1763,6 +1850,21 @@ class ProotManager constructor(
 
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Distro id of the most recent failed [installRootfs] or [importRootfs]
+     * attempt (#840), so [retry] targets the failed distro even when the UI
+     * reverted [activeDistroId] back to an already-ready fallback distro.
+     */
+    @Volatile
+    private var lastFailedDistroId: String? = null
+
+    /**
+     * Run a long-lived distro install/import/retry on [ProotManager]'s
+     * singleton scope so navigating away from DesktopManagerScreen mid-install
+     * (e.g. during a multi-minute QEMU `pacman -Syu`) does not cancel it (#840).
+     */
+    fun launchInstall(block: suspend () -> Unit): Job = initScope.launch { block() }
+
     // Register imported distros (#284) FIRST: reconcileActiveDistro and the
     // ready check below resolve the active distro through DistroCatalog, so a
     // custom distro that was active must be known before they run. Offloaded
@@ -1772,9 +1874,50 @@ class ProotManager constructor(
         loadCustomDistros()
         migrateLegacyAlpineDir()
         backfillInstallMarkers()
-        reconcileActiveDistro()
+        val preReconcileActiveId = _activeDistroId.value
+        val interrupted = findInterruptedInstallDistro(preReconcileActiveId)
+        if (interrupted != null && installedDistros.isEmpty()) {
+            // Keep the interrupted distro selected when no completed distro
+            // exists yet, so Desktop Manager shows e.g. "Arch Linux (x86_64)"
+            // with a resumable Retry banner instead of silently reverting to
+            // "Alpine Linux 3.21 · install distro first" (#840).
+            if (_activeDistroId.value != interrupted.id) {
+                prefs.edit().putString(PREF_ACTIVE_DISTRO_ID, interrupted.id).apply()
+                _activeDistroId.value = interrupted.id
+            }
+        } else {
+            reconcileActiveDistro()
+        }
         writeDeviceModelInfo()
-        _state.value = if (isReady) SetupState.Ready else SetupState.NotInstalled
+        if (interrupted != null) {
+            lastFailedDistroId = interrupted.id
+            val phase = if (rootfsFilesPresent(rootfsDirFor(interrupted.id))) {
+                Phase.BootstrapHook
+            } else {
+                Phase.RootfsExtract
+            }
+            _state.value = SetupState.Error(
+                phase = phase,
+                message = "Setup of ${interrupted.label} was interrupted before completion. " +
+                    "Tap Retry to resume.",
+                logTail = "",
+            )
+        } else {
+            _state.value = if (isReady) SetupState.Ready else SetupState.NotInstalled
+        }
+        bumpCatalogRev()
+    }
+
+    private fun findInterruptedInstallDistro(preferredId: String): Distro? {
+        val backfilled = prefs.getBoolean(PREF_MARKERS_BACKFILLED, false)
+        fun isInterrupted(distro: Distro): Boolean {
+            val dir = rootfsDirFor(distro.id)
+            if (!dir.isDirectory || File(dir, ROOTFS_READY_MARKER).exists()) return false
+            return File(dir, ROOTFS_INSTALLING_MARKER).exists() ||
+                (backfilled && rootfsFilesPresent(dir))
+        }
+        DistroCatalog.lookup(preferredId)?.takeIf(::isInterrupted)?.let { return it }
+        return DistroCatalog.all.firstOrNull(::isInterrupted)
     }
 
     /**
@@ -1860,6 +2003,52 @@ class ProotManager constructor(
         }
     }
 
+    /**
+     * Static guest CLI helper (`libhaven-oci.so`) compiled from `haven_oci.c` (#863),
+     * or null when native libs are absent (e.g. JVM unit tests).
+     */
+    val ociGuestBinary: String?
+        get() {
+            val libDir = context.applicationInfo?.nativeLibraryDir ?: return null
+            val f = File(libDir, "libhaven-oci.so")
+            return if (f.isFile && f.canExecute()) f.absolutePath else null
+        }
+
+    /**
+     * PRoot / `chroot-ng` bind arguments mounting `libhaven-oci.so` at
+     * `/usr/local/bin/haven-docker` (and `/usr/local/bin/docker` + `/usr/local/bin/docker-compose`
+     * unless a non-empty user script already occupies that path) inside [rootfsDir],
+     * while ensuring [OciBridgeServer] is listening at `/tmp/.haven-oci.sock` (#863).
+     */
+    fun ociGuestBindArgs(rootfsDir: File, longForm: Boolean = false): Array<String> {
+        val helper = ociGuestBinary ?: return emptyArray()
+        ociBridgeServer.ensureStarted()
+        val bindTargets = ArrayList<String>(3)
+        runCatching {
+            val binDir = File(rootfsDir, "usr/local/bin")
+            binDir.mkdirs()
+            for (name in listOf("haven-docker", "docker", "docker-compose")) {
+                val target = File(binDir, name)
+                if (name != "haven-docker" && target.isFile && target.length() > 0L) {
+                    // Respect a user-installed wrapper/script in /usr/local/bin.
+                    continue
+                }
+                if (!target.exists()) {
+                    target.createNewFile()
+                    applyPosixMode(target, 0b111_101_101)
+                }
+                bindTargets.add("/usr/local/bin/$name")
+            }
+        }
+        if (bindTargets.isEmpty()) return emptyArray()
+        val specs = bindTargets.map { "$helper:$it" }
+        return if (longForm) {
+            specs.map { "--bind=$it" }.toTypedArray()
+        } else {
+            specs.flatMap { listOf("-b", it) }.toTypedArray()
+        }
+    }
+
     // --- User-imported distros (#284) ---
 
     /**
@@ -1868,27 +2057,54 @@ class ProotManager constructor(
      * entry (skips it) rather than failing the whole manager init.
      */
     private fun loadCustomDistros() {
-        val raw = prefs.getString(PREF_CUSTOM_DISTROS, null) ?: return
-        val parsed = runCatching {
-            val arr = org.json.JSONArray(raw)
-            (0 until arr.length()).mapNotNull { i ->
-                val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val id = o.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                val family = runCatching { PackageFamily.valueOf(o.optString("family")) }.getOrNull()
-                    ?: return@mapNotNull null
-                DistroCatalog.customDistro(
-                    id = id,
-                    label = o.optString("label", id),
-                    family = family,
-                    sizeMb = o.optInt("sizeMb", 0),
-                )
+        val raw = prefs.getString(PREF_CUSTOM_DISTROS, null)
+        val parsed = if (raw != null) {
+            runCatching {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val family = runCatching { PackageFamily.valueOf(o.optString("family")) }.getOrNull()
+                        ?: return@mapNotNull null
+                    DistroCatalog.customDistro(
+                        id = id,
+                        label = o.optString("label", id),
+                        family = family,
+                        sizeMb = o.optInt("sizeMb", 0),
+                    )
+                }
+            }.getOrElse {
+                Log.w(TAG, "Failed to parse custom distros: ${it.message}")
+                emptyList()
             }
-        }.getOrElse {
-            Log.w(TAG, "Failed to parse custom distros: ${it.message}")
+        } else {
             emptyList()
         }
-        DistroCatalog.registerCustomDistros(parsed)
-        if (parsed.isNotEmpty()) Log.d(TAG, "Registered ${parsed.size} custom distro(s): ${parsed.map { it.id }}")
+        val knownIds = parsed.map { it.id }.toHashSet()
+        // Reconstruct any foreign-arch catalog rootfs directory (`<builtin>-<arch>`,
+        // e.g. `archlinux-x86_64`) found on disk even if the process was killed
+        // before `persistCustomDistros` ran (#840).
+        val discoveredForeign = File(context.filesDir, "proot/rootfs").listFiles()
+            ?.filter { dir ->
+                dir.isDirectory && dir.name !in knownIds && (
+                    rootfsFilesPresent(dir) ||
+                        File(dir, ROOTFS_INSTALLING_MARKER).exists() ||
+                        File(dir, ROOTFS_READY_MARKER).exists()
+                    )
+            }
+            ?.mapNotNull { dir ->
+                val (parent, arch) = DistroCatalog.foreignCatalogSpec(dir.name) ?: return@mapNotNull null
+                DistroCatalog.customDistro(
+                    id = dir.name,
+                    label = "${parent.label} (${arch.slug})",
+                    family = parent.family,
+                    sizeMb = parent.sizeEstimateMb,
+                )
+            }
+            .orEmpty()
+        val combined = parsed + discoveredForeign
+        DistroCatalog.registerCustomDistros(combined)
+        if (combined.isNotEmpty()) Log.d(TAG, "Registered ${combined.size} custom distro(s): ${combined.map { it.id }}")
     }
 
     /** Persist the current custom-distro set and re-register it. */
@@ -1906,6 +2122,7 @@ class ProotManager constructor(
         }
         prefs.edit().putString(PREF_CUSTOM_DISTROS, arr.toString()).apply()
         DistroCatalog.registerCustomDistros(distros)
+        bumpCatalogRev()
     }
 
     /** Custom (user-imported) distros currently registered. */
@@ -1946,7 +2163,38 @@ class ProotManager constructor(
 
         val installStartedAt = System.currentTimeMillis()
         var currentPhase: Phase = Phase.RootfsDownload
+        val targetDir = File(context.filesDir, "proot/rootfs/$slug")
+        val foreignSpec = DistroCatalog.foreignCatalogSpec(slug)
         try {
+            // #840: When retrying an incomplete catalog foreign-arch install
+            // (e.g. `archlinux-x86_64` whose post-extract `pacman -Syu` hook
+            // failed mid-way), reuse the already-extracted rootfs in place
+            // instead of re-downloading the tarball and wiping `/var/cache`
+            // or user files inside the rootfs.
+            if (expectedSha256 != null && foreignSpec != null && canResumeExtractedRootfs(targetDir, foreignSpec.second)) {
+                Log.i(TAG, "[import $slug] resuming post-extract setup on existing incomplete rootfs")
+                withContext(Dispatchers.IO) {
+                    runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).writeText("installing\n") }
+                    applyResolvConf(targetDir)
+                    seedRootHome(targetDir)
+                    runCatching { File(targetDir, ROOTFS_ARCH_MARKER).writeText("${foreignSpec.second.abi}\n") }
+                }
+                val sizeMb = runCatching { (folderSize(targetDir) / (1024 * 1024)).toInt() }.getOrDefault(0)
+                val distro = DistroCatalog.customDistro(slug, label.ifBlank { slug }, family, sizeMb).also { custom ->
+                    persistCustomDistros((customDistros.filter { it.id != slug }) + custom)
+                }
+                setActiveDistroId(slug)
+                installLogRepository.logEvent(
+                    distroId = slug,
+                    phase = "RootfsExtract",
+                    exit = 0,
+                    ok = true,
+                    message = "Reusing existing extracted rootfs at ${targetDir.absolutePath}",
+                )
+                if (!runPostExtractSetup(distro, installStartedAt)) return
+                return
+            }
+
             _state.value = SetupState.Downloading(0)
             installLogRepository.logEvent(distroId = slug, phase = "RootfsDownload", message = "Import: $source")
 
@@ -1959,30 +2207,36 @@ class ProotManager constructor(
                 throw IllegalArgumentException(resolved.reason)
             }
             val isUrl = resolved is ImportSource.Remote
+            var reusedVerifiedCache = false
             if (isUrl) {
                 tarball = File(context.cacheDir, "$slug-import.tar")
-                withContext(Dispatchers.IO) {
-                    try {
-                        downloadViaPlatform(source, tarball) { pct -> _state.value = SetupState.Downloading(pct) }
-                    } catch (e: java.io.IOException) {
-                        // A user-typed http:// mirror (e.g. a self-hosted LAN
-                        // rootfs server) is blocked by Haven's app-wide
-                        // cleartext policy (#284) — the declarative
-                        // network-security-config can only allowlist literal
-                        // domains, not arbitrary private-network IPs. This
-                        // ONE explicit, user-typed URL is the informed
-                        // consent; fall back to a raw-socket GET, which isn't
-                        // intercepted by the platform's cleartext check
-                        // (that check lives in HttpURLConnection/OkHttp, not
-                        // java.net.Socket). Never used for https:// — those
-                        // don't hit this exception.
-                        if (source.startsWith("http://") && e.message?.contains("Cleartext", ignoreCase = true) == true) {
-                            Log.i(TAG, "[import $slug] cleartext blocked by platform policy, retrying via raw socket")
-                            downloadCleartextFallback(source, tarball) { pct -> _state.value = SetupState.Downloading(pct) }
-                        } else {
-                            throw e
+                reusedVerifiedCache = withContext(Dispatchers.IO) { isCachedTarballValid(tarball, expectedSha256) }
+                if (!reusedVerifiedCache) {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            downloadViaPlatform(source, tarball) { pct -> _state.value = SetupState.Downloading(pct) }
+                        } catch (e: java.io.IOException) {
+                            // A user-typed http:// mirror (e.g. a self-hosted LAN
+                            // rootfs server) is blocked by Haven's app-wide
+                            // cleartext policy (#284) — the declarative
+                            // network-security-config can only allowlist literal
+                            // domains, not arbitrary private-network IPs. This
+                            // ONE explicit, user-typed URL is the informed
+                            // consent; fall back to a raw-socket GET, which isn't
+                            // intercepted by the platform's cleartext check
+                            // (that check lives in HttpURLConnection/OkHttp, not
+                            // java.net.Socket). Never used for https:// — those
+                            // don't hit this exception.
+                            if (source.startsWith("http://") && e.message?.contains("Cleartext", ignoreCase = true) == true) {
+                                Log.i(TAG, "[import $slug] cleartext blocked by platform policy, retrying via raw socket")
+                                downloadCleartextFallback(source, tarball) { pct -> _state.value = SetupState.Downloading(pct) }
+                            } else {
+                                throw e
+                            }
                         }
                     }
+                } else {
+                    Log.i(TAG, "[import $slug] reusing sha256-verified cached tarball (${tarball.length()} bytes)")
                 }
             } else {
                 val path = (resolved as ImportSource.LocalFile).path
@@ -1990,29 +2244,27 @@ class ProotManager constructor(
                 if (!tarball.isFile) throw IllegalArgumentException("Local rootfs not found: $path")
             }
 
-            if (expectedSha256 != null) {
-                withContext(Dispatchers.IO) {
-                    val digest = java.security.MessageDigest.getInstance("SHA-256")
-                    tarball.inputStream().buffered().use { input ->
-                        val buf = ByteArray(8192)
-                        var n: Int
-                        while (input.read(buf).also { n = it } != -1) digest.update(buf, 0, n)
-                    }
-                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
-                        if (isUrl) tarball.delete()
-                        throw SecurityException("Rootfs checksum mismatch — expected $expectedSha256 but got $actual.")
+                if (expectedSha256 != null && !reusedVerifiedCache) {
+                    withContext(Dispatchers.IO) {
+                        val actual = fileSha256Hex(tarball)
+                        if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+                            if (isUrl) {
+                                tarball.delete()
+                                File(tarball.parentFile, "${tarball.name}.part").delete()
+                            }
+                            throw SecurityException("Rootfs checksum mismatch — expected $expectedSha256 but got $actual.")
+                        }
                     }
                 }
-            }
 
             currentPhase = Phase.RootfsExtract
             _state.value = SetupState.Extracting
-            val targetDir = File(context.filesDir, "proot/rootfs/$slug")
             withContext(Dispatchers.IO) {
                 if (targetDir.exists()) {
                     forceDeleteRecursively(targetDir)
                 }
+                targetDir.mkdirs()
+                runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).writeText("installing\n") }
                 // Try the requested strip first; on a bin/sh-not-found failure
                 // with strip=0, retry with strip=1 (proot-distro tarballs wrap
                 // the rootfs in a single top-level dir). Saves the user from
@@ -2023,12 +2275,13 @@ class ProotManager constructor(
                     if (stripComponents == 0 && (e.message?.contains("bin/sh not found") == true)) {
                         Log.d(TAG, "[import $slug] strip=0 had no bin/sh — retrying with strip=1")
                         forceDeleteRecursively(targetDir)
+                        targetDir.mkdirs()
+                        runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).writeText("installing\n") }
                         extractTarball(tarball, targetDir, RootfsSource(url = "", sha256 = "", format = format, stripComponents = 1))
                     } else {
                         throw e
                     }
                 }
-                if (isUrl) tarball.delete()
 
                 applyResolvConf(targetDir)
                 seedRootHome(targetDir)
@@ -2080,17 +2333,320 @@ class ProotManager constructor(
 
             runCatching { File(targetDir, ROOTFS_READY_MARKER).writeText("ready\n") }
                 .onFailure { Log.w(TAG, "import marker write failed for $slug: ${it.message}") }
+            runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).delete() }
+            cleanupCachedRootfsArchives(slug)
 
+            lastFailedDistroId = null
             _state.value = SetupState.Ready
+            bumpCatalogRev()
             installLogRepository.logEvent(
                 distroId = slug, phase = "Ready", exit = 0, ok = true,
                 message = "Imported rootfs ($sizeMb MB, ${System.currentTimeMillis() - installStartedAt}ms)",
             )
             Log.d(TAG, "[import $slug] complete ($sizeMb MB)")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            lastFailedDistroId = slug
             Log.e(TAG, "[import $currentPhase] failed", e)
             installLogRepository.logEvent(distroId = slug, phase = currentPhase.name, ok = false, message = e.message ?: "Import failed")
             _state.value = SetupState.Error(phase = currentPhase, message = e.message ?: "Import failed", logTail = "")
+        }
+    }
+
+    /** Read persisted OCI image metadata for [distroId], if it was pulled from an OCI/Docker registry (#863). */
+    fun readOciMetadata(distroId: String): OciImageMetadata? {
+        val metaFile = File(rootfsDirFor(distroId), ROOTFS_OCI_METADATA_FILE)
+        if (!metaFile.isFile) return null
+        return runCatching { OciImageMetadata.fromJson(metaFile.readText(Charsets.UTF_8)) }.getOrNull()
+    }
+
+    /**
+     * Commit a staged rootfs assembled by [sh.haven.core.local.proot.OciDockerfileBuilder]
+     * into `proot/rootfs/<slug>`, writing `.haven-oci.json`, `/etc/profile.d/haven-oci-env.sh`,
+     * `/etc/resolv.conf`, foreign-arch marker, and custom distro catalog registration (#863).
+     */
+    internal suspend fun commitBuiltOciRootfs(
+        stagedRootfsDir: File,
+        slug: String,
+        displayLabel: String,
+        metadata: OciImageMetadata,
+        makeActive: Boolean = false,
+        familyOverride: PackageFamily? = null,
+    ): File {
+        if (!hasGuestShell(stagedRootfsDir)) {
+            throw sh.haven.core.local.proot.OciBuildException(
+                "Built image '${metadata.imageRef}' contains no /bin/sh or /usr/bin/sh; Haven guest environments require a POSIX shell.",
+            )
+        }
+        val targetDir = File(context.filesDir, "proot/rootfs/$slug")
+        if (targetDir.exists()) {
+            forceDeleteRecursively(targetDir)
+        }
+        targetDir.parentFile?.mkdirs()
+        if (!stagedRootfsDir.renameTo(targetDir)) {
+            stagedRootfsDir.copyRecursively(targetDir, overwrite = true)
+            forceDeleteRecursively(stagedRootfsDir)
+        }
+
+        runCatching {
+            File(targetDir, ROOTFS_OCI_METADATA_FILE).writeText(metadata.toJson(), Charsets.UTF_8)
+        }
+        val envScript = metadata.renderProfileEnvScript()
+        if (envScript.isNotEmpty()) {
+            runCatching {
+                val profileDir = File(targetDir, "etc/profile.d")
+                if (!java.nio.file.Files.isSymbolicLink(profileDir.toPath())) {
+                    profileDir.mkdirs()
+                    val envFile = File(profileDir, "haven-oci-env.sh")
+                    envFile.writeText(envScript, Charsets.UTF_8)
+                    applyPosixMode(envFile, 0b110_100_100)
+                }
+            }
+        }
+        applyResolvConf(targetDir, slug)
+        seedRootHome(targetDir)
+        detectRootfsArch(targetDir)?.let { arch ->
+            runCatching { File(targetDir, ROOTFS_ARCH_MARKER).writeText("${arch.abi}\n") }
+        }
+
+        val detectedFamily = familyOverride ?: detectRootfsPackageFamily(targetDir)
+        val sizeMb = runCatching { (folderSize(targetDir) / (1024 * 1024)).toInt() }.getOrDefault(0)
+        if (!DistroCatalog.isBuiltin(slug)) {
+            val custom = DistroCatalog.customDistro(slug, displayLabel, detectedFamily, sizeMb)
+            persistCustomDistros((customDistros.filter { it.id != slug }) + custom)
+        }
+        runCatching { File(targetDir, ROOTFS_READY_MARKER).writeText("ready\n") }
+        runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).delete() }
+
+        if (makeActive) {
+            setActiveDistroId(slug)
+        } else {
+            bumpCatalogRev()
+        }
+        installLogRepository.logEvent(
+            distroId = slug,
+            phase = "Ready",
+            exit = 0,
+            ok = true,
+            message = "Built local Dockerfile image ${metadata.imageRef} ($sizeMb MB)",
+        )
+        return targetDir
+    }
+
+    /**
+     * Pull an OCI / Docker container image directly from a v2 registry (`ubuntu:24.04`,
+     * `ghcr.io/owner/repo:tag`, `alpine@sha256:...`) and extract its ordered layers
+     * (applying `.wh.<name>` and `.wh..wh..opq` whiteouts) into a Haven guest rootfs (#863).
+     *
+     * Requires no container daemon or user namespaces. Foreign-arch images (e.g. `linux/amd64`
+     * on `arm64`) are marked with [ROOTFS_ARCH_MARKER] so they run transparently under
+     * Haven's bundled `qemu-user` loader (#325).
+     */
+    suspend fun pullOciRootfs(
+        imageReference: String,
+        id: String? = null,
+        label: String? = null,
+        familyOverride: PackageFamily? = null,
+        archOverride: Arch? = null,
+        allowForeignArchFallback: Boolean = true,
+        ociClient: OciImageClient = OciImageClient(),
+    ) {
+        val ref = OciImageRef.parse(imageReference)
+        val slug = id?.trim()?.takeIf { it.isNotEmpty() } ?: ref.suggestedDistroSlug()
+        require(slug.matches(Regex("[a-z0-9][a-z0-9._-]*"))) {
+            "Distro id must be a slug (lowercase letters, digits, ., _, -): got '$slug'"
+        }
+        val displayLabel = label?.trim()?.takeIf { it.isNotEmpty() } ?: ref.suggestedLabel()
+        val targetArch = archOverride ?: Arch.current() ?: Arch.AARCH64
+
+        val installStartedAt = System.currentTimeMillis()
+        var currentPhase: Phase = Phase.RootfsDownload
+        val targetDir = File(context.filesDir, "proot/rootfs/$slug")
+        val blobCacheDir = File(context.cacheDir, "oci-blobs")
+
+        try {
+            _state.value = SetupState.Downloading(0)
+            installLogRepository.logEvent(
+                distroId = slug,
+                phase = "RootfsDownload",
+                message = "OCI pull: ${ref.canonicalDisplay()} (${targetArch.slug})",
+            )
+
+            val (resolved, pulledLayers) = withContext(Dispatchers.IO) {
+                ociClient.resolveAndDownloadLayers(
+                    ref = ref,
+                    targetArch = targetArch,
+                    cacheDir = blobCacheDir,
+                    allowForeignArchFallback = allowForeignArchFallback,
+                ) { pct ->
+                    _state.value = SetupState.Downloading(pct)
+                }
+            }
+
+            currentPhase = Phase.RootfsExtract
+            _state.value = SetupState.Extracting
+            val detectedFamily = withContext(Dispatchers.IO) {
+                if (targetDir.exists()) {
+                    forceDeleteRecursively(targetDir)
+                }
+                targetDir.mkdirs()
+                runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).writeText("installing\n") }
+
+                for (layer in pulledLayers) {
+                    extractTarball(
+                        tarball = layer.file,
+                        destDir = targetDir,
+                        source = RootfsSource(
+                            url = "",
+                            sha256 = "",
+                            format = layer.descriptor.format,
+                            stripComponents = 0,
+                        ),
+                        applyOciWhiteouts = true,
+                        requireBinSh = false,
+                    )
+                }
+
+                if (!hasGuestShell(targetDir)) {
+                    throw OciRegistryException(
+                        "Image '${ref.canonicalDisplay()}' contains no /bin/sh or /usr/bin/sh " +
+                            "(scratch / distroless container); Haven guest environments require a POSIX shell.",
+                    )
+                }
+
+                runCatching {
+                    File(targetDir, ROOTFS_OCI_METADATA_FILE)
+                        .writeText(resolved.metadata.toJson(), Charsets.UTF_8)
+                }
+                val envScript = resolved.metadata.renderProfileEnvScript()
+                if (envScript.isNotEmpty()) {
+                    runCatching {
+                        val profileDir = File(targetDir, "etc/profile.d")
+                        if (!java.nio.file.Files.isSymbolicLink(profileDir.toPath())) {
+                            profileDir.mkdirs()
+                            val envFile = File(profileDir, "haven-oci-env.sh")
+                            envFile.writeText(envScript, Charsets.UTF_8)
+                            applyPosixMode(envFile, 0b110_100_100)
+                        }
+                    }
+                }
+
+                applyResolvConf(targetDir)
+                seedRootHome(targetDir)
+
+                detectRootfsArch(targetDir)?.let { arch ->
+                    runCatching { File(targetDir, ROOTFS_ARCH_MARKER).writeText("${arch.abi}\n") }
+                    if (arch != Arch.current()) {
+                        Log.i(TAG, "[oci $slug] foreign-arch rootfs (${arch.abi}) — will run under qemu-user")
+                        installLogRepository.logEvent(
+                            distroId = slug,
+                            phase = "RootfsExtract",
+                            message = "Foreign-arch OCI image (${arch.abi}): runs under qemu-user emulation",
+                        )
+                    }
+                }
+
+                pulledLayers.forEach { runCatching { it.file.delete() } }
+                familyOverride ?: detectRootfsPackageFamily(targetDir)
+            }
+
+            val sizeMb = runCatching { (folderSize(targetDir) / (1024 * 1024)).toInt() }.getOrDefault(0)
+            val isBuiltin = DistroCatalog.isBuiltin(slug)
+            if (!isBuiltin) {
+                val custom = DistroCatalog.customDistro(slug, displayLabel, detectedFamily, sizeMb)
+                persistCustomDistros((customDistros.filter { it.id != slug }) + custom)
+            }
+            setActiveDistroId(slug)
+
+            runCatching { File(targetDir, ROOTFS_READY_MARKER).writeText("ready\n") }
+                .onFailure { Log.w(TAG, "oci ready marker write failed for $slug: ${it.message}") }
+            runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).delete() }
+
+            lastFailedDistroId = null
+            _state.value = SetupState.Ready
+            bumpCatalogRev()
+            installLogRepository.logEvent(
+                distroId = slug,
+                phase = "Ready",
+                exit = 0,
+                ok = true,
+                message = "Pulled OCI image ${ref.canonicalDisplay()} (${pulledLayers.size} layers, $sizeMb MB, ${System.currentTimeMillis() - installStartedAt}ms)",
+            )
+            Log.d(TAG, "[oci $slug] complete (${ref.canonicalDisplay()}, $sizeMb MB)")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastFailedDistroId = slug
+            Log.e(TAG, "[oci $currentPhase] failed", e)
+            installLogRepository.logEvent(
+                distroId = slug,
+                phase = currentPhase.name,
+                ok = false,
+                message = e.message ?: "OCI pull failed",
+            )
+            _state.value = SetupState.Error(
+                phase = currentPhase,
+                message = e.message ?: "OCI pull failed",
+                logTail = "",
+            )
+        }
+    }
+
+    /**
+     * Install or resume a foreign-arch catalog distro (e.g. `archlinux-x86_64`,
+     * #325 / #840) via [importRootfs] using its pinned catalog [RootfsSource].
+     */
+    suspend fun installForeignCatalogDistro(distro: Distro, arch: Arch) {
+        val source = distro.rootfsSources[arch]
+            ?: throw IllegalStateException("${distro.label} has no rootfs for $arch — supported: ${distro.rootfsSources.keys}")
+        importRootfs(
+            id = foreignDistroId(distro, arch),
+            label = "${distro.label} (${arch.slug})",
+            family = distro.family,
+            source = source.url,
+            format = source.format,
+            stripComponents = source.stripComponents,
+            expectedSha256 = source.sha256,
+        )
+    }
+
+    private fun fileSha256Hex(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buf = ByteArray(8192)
+            var n: Int
+            while (input.read(buf).also { n = it } != -1) {
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isCachedTarballValid(tarball: File, expectedSha256: String?): Boolean {
+        if (expectedSha256.isNullOrBlank() || !tarball.isFile || tarball.length() <= 0L) return false
+        return runCatching { fileSha256Hex(tarball).equals(expectedSha256.trim(), ignoreCase = true) }.getOrDefault(false)
+    }
+
+    private fun cleanupCachedRootfsArchives(distroId: String) {
+        listOf(
+            "${distroId}-rootfs.tar",
+            "${distroId}-rootfs.tar.part",
+            "${distroId}-import.tar",
+            "${distroId}-import.tar.part",
+        ).forEach { name ->
+            runCatching { File(context.cacheDir, name).delete() }
+        }
+    }
+
+    private fun canResumeExtractedRootfs(targetDir: File, expectedForeignArch: Arch?): Boolean {
+        if (!rootfsFilesPresent(targetDir) || File(targetDir, ROOTFS_READY_MARKER).exists()) return false
+        val markerAbi = runCatching { File(targetDir, ROOTFS_ARCH_MARKER).readText().trim() }.getOrNull().orEmpty()
+        return if (expectedForeignArch != null) {
+            val actualAbi = markerAbi.ifEmpty { detectRootfsArch(targetDir)?.abi.orEmpty() }
+            actualAbi == expectedForeignArch.abi
+        } else {
+            markerAbi.isEmpty() || markerAbi == Arch.current()?.abi
         }
     }
 
@@ -2179,17 +2735,44 @@ class ProotManager constructor(
      * readable is found; callers treat that as "assume host arch".
      */
     internal fun detectRootfsArch(rootfsDir: File): Arch? {
-        for (rel in listOf("bin/busybox", "usr/bin/env", "bin/ls", "bin/sh")) {
-            var f = File(rootfsDir, rel)
-            var hops = 0
-            while (hops++ < 4 && java.nio.file.Files.isSymbolicLink(f.toPath())) {
-                val target = java.nio.file.Files.readSymbolicLink(f.toPath()).toString()
-                f = if (target.startsWith("/")) File(rootfsDir, target.trimStart('/'))
-                else File(f.parentFile, target)
-            }
+        for (rel in listOf("bin/busybox", "usr/bin/env", "bin/ls", "bin/sh", "usr/bin/sh")) {
+            val f = resolveGuestPathWithinRootfs(rootfsDir, rel) ?: continue
             if (f.isFile) elfArch(f)?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Resolve [rel] within [rootfsDir], following up to 6 symlinks inside the guest root
+     * so absolute guest links like `bin -> /usr/bin` stay confined to [rootfsDir] (#863).
+     */
+    internal fun resolveGuestPathWithinRootfs(rootfsDir: File, rel: String): File? {
+        var f = File(rootfsDir, rel)
+        var hops = 0
+        while (hops++ < 6 && java.nio.file.Files.isSymbolicLink(f.toPath())) {
+            val target = java.nio.file.Files.readSymbolicLink(f.toPath()).toString()
+            f = if (target.startsWith("/")) {
+                File(rootfsDir, target.trimStart('/'))
+            } else {
+                File(f.parentFile, target)
+            }
+            if (!isWithinDir(rootfsDir, f)) return null
+        }
+        return if (isWithinDir(rootfsDir, f)) f else null
+    }
+
+    internal fun hasGuestShell(rootfsDir: File): Boolean {
+        for (candidate in listOf("bin/sh", "usr/bin/sh", "bin/bash", "usr/bin/bash", "bin/ash")) {
+            val direct = File(rootfsDir, candidate).toPath()
+            if (java.nio.file.Files.exists(direct, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                return true
+            }
+            val resolved = resolveGuestPathWithinRootfs(rootfsDir, candidate)
+            if (resolved != null && java.nio.file.Files.exists(resolved.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -2210,7 +2793,10 @@ class ProotManager constructor(
         if (prefs.getBoolean(PREF_MARKERS_BACKFILLED, false)) return
         for (distro in DistroCatalog.all) {
             val dir = rootfsDirFor(distro.id)
-            if (rootfsFilesPresent(dir) && !File(dir, ROOTFS_READY_MARKER).exists()) {
+            if (rootfsFilesPresent(dir) &&
+                !File(dir, ROOTFS_READY_MARKER).exists() &&
+                !File(dir, ROOTFS_INSTALLING_MARKER).exists()
+            ) {
                 runCatching { File(dir, ROOTFS_READY_MARKER).writeText("legacy\n") }
                     .onFailure { Log.w(TAG, "Backfill marker failed for ${distro.id}: ${it.message}") }
             }
@@ -2280,10 +2866,32 @@ class ProotManager constructor(
         // through download → extract → hooks → baseline.
         var currentPhase: Phase = Phase.RootfsDownload
         val installStartedAt = System.currentTimeMillis()
+        val distro = activeDistro
+        val targetDir = File(context.filesDir, "proot/rootfs/${distro.id}")
         try {
+            // #840: If a previous built-in install extracted cleanly and then
+            // failed during post-extract hooks, resume post-extract setup on
+            // the existing rootfs instead of re-downloading and overwriting it.
+            if (canResumeExtractedRootfs(targetDir, expectedForeignArch = null)) {
+                Log.i(TAG, "[install ${distro.id}] resuming post-extract setup on existing incomplete rootfs")
+                withContext(Dispatchers.IO) {
+                    runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).writeText("installing\n") }
+                    applyResolvConf(targetDir)
+                    seedRootHome(targetDir)
+                }
+                installLogRepository.logEvent(
+                    distroId = distro.id,
+                    phase = "RootfsExtract",
+                    exit = 0,
+                    ok = true,
+                    message = "Reusing existing extracted rootfs at ${targetDir.absolutePath}",
+                )
+                if (!runPostExtractSetup(distro, installStartedAt)) return
+                return
+            }
+
             _state.value = SetupState.Downloading(0)
 
-            val distro = activeDistro
             installLogRepository.logEvent(
                 distroId = distro.id,
                 phase = "RootfsDownload",
@@ -2299,49 +2907,32 @@ class ProotManager constructor(
             val expectedSha256 = source.sha256
             val tarball = File(context.cacheDir, "${distro.id}-rootfs.tar")
 
-            // Download
-            withContext(Dispatchers.IO) {
-                Log.d(TAG, "[download ${distro.id}] start url=$url")
-                val conn = URL(url).openConnection()
-                val totalSize = conn.contentLength
-                BufferedInputStream(conn.getInputStream()).use { input ->
-                    FileOutputStream(tarball).use { output ->
-                        val buf = ByteArray(8192)
-                        var downloaded = 0L
-                        var n: Int
-                        while (input.read(buf).also { n = it } != -1) {
-                            output.write(buf, 0, n)
-                            downloaded += n
-                            if (totalSize > 0) {
-                                _state.value = SetupState.Downloading(
-                                    (downloaded * 100 / totalSize).toInt()
-                                )
-                            }
-                        }
+            val reusedVerifiedCache = withContext(Dispatchers.IO) { isCachedTarballValid(tarball, expectedSha256) }
+            if (!reusedVerifiedCache) {
+                // Download (with .part byte-range resumption on retry, #840)
+                withContext(Dispatchers.IO) {
+                    Log.d(TAG, "[download ${distro.id}] start url=$url")
+                    downloadViaPlatform(url, tarball) { pct ->
+                        _state.value = SetupState.Downloading(pct)
                     }
+                    Log.d(TAG, "[download ${distro.id}] done bytes=${tarball.length()}")
                 }
-                Log.d(TAG, "[download ${distro.id}] done bytes=${tarball.length()}")
-            }
 
-            // Verify SHA-256 checksum
-            withContext(Dispatchers.IO) {
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                tarball.inputStream().buffered().use { input ->
-                    val buf = ByteArray(8192)
-                    var n: Int
-                    while (input.read(buf).also { n = it } != -1) {
-                        digest.update(buf, 0, n)
+                // Verify SHA-256 checksum
+                withContext(Dispatchers.IO) {
+                    val actualSha256 = fileSha256Hex(tarball)
+                    if (actualSha256 != expectedSha256) {
+                        tarball.delete()
+                        File(tarball.parentFile, "${tarball.name}.part").delete()
+                        throw SecurityException(
+                            "Rootfs checksum mismatch — expected $expectedSha256 but got $actualSha256. " +
+                                "Download deleted. This may indicate a corrupted download or tampered file."
+                        )
                     }
+                    Log.d(TAG, "[download ${distro.id}] sha256-ok $actualSha256")
                 }
-                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
-                if (actualSha256 != expectedSha256) {
-                    tarball.delete()
-                    throw SecurityException(
-                        "Rootfs checksum mismatch — expected $expectedSha256 but got $actualSha256. " +
-                            "Download deleted. This may indicate a corrupted download or tampered file."
-                    )
-                }
-                Log.d(TAG, "[download ${distro.id}] sha256-ok $actualSha256")
+            } else {
+                Log.i(TAG, "[download ${distro.id}] reusing sha256-verified cached tarball (${tarball.length()} bytes)")
             }
 
             installLogRepository.logEvent(
@@ -2360,15 +2951,15 @@ class ProotManager constructor(
                 phase = "RootfsExtract",
                 message = "Starting extract",
             )
-            val targetDir = File(context.filesDir, "proot/rootfs/${distro.id}")
             withContext(Dispatchers.IO) {
                 // Clear any stale completion marker before (re-)extracting,
                 // so the rootfs can't read as complete until this install
                 // finishes (#262).
                 File(targetDir, ROOTFS_READY_MARKER).delete()
+                targetDir.mkdirs()
+                runCatching { File(targetDir, ROOTFS_INSTALLING_MARKER).writeText("installing\n") }
                 Log.d(TAG, "[extract ${distro.id}] start")
                 extractTarball(tarball, targetDir, source)
-                tarball.delete()
                 Log.d(TAG, "[extract ${distro.id}] done dir=${targetDir.absolutePath}")
 
                 // Android has no /etc/resolv.conf, so write one from the user's DNS
@@ -2413,10 +3004,13 @@ class ProotManager constructor(
             // defaults to true; documented contract). On hook failure,
             // SetupState.Error is set and we return early.
             if (!runPostExtractSetup(distro, installStartedAt)) return
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            lastFailedDistroId = distro.id
             Log.e(TAG, "[install ${currentPhase}] failed", e)
             installLogRepository.logEvent(
-                distroId = activeDistro.id,
+                distroId = distro.id,
                 phase = currentPhase.name,
                 ok = false,
                 message = e.message ?: "Installation failed",
@@ -2490,6 +3084,7 @@ class ProotManager constructor(
                     message = "Hook failed (exit $code)",
                     logTail = output.takeLast(1500),
                 )
+                lastFailedDistroId = distro.id
                 _state.value = SetupState.Error(
                     phase = Phase.BootstrapHook,
                     message = "Bootstrap hook '${hook.id}' failed (exit $code). " +
@@ -2524,8 +3119,12 @@ class ProotManager constructor(
         // for ready (#262).
         runCatching { File(rootfsDirFor(distro.id), ROOTFS_READY_MARKER).writeText("ready\n") }
             .onFailure { Log.w(TAG, "Failed to write rootfs ready marker for ${distro.id}: ${it.message}") }
+        runCatching { File(rootfsDirFor(distro.id), ROOTFS_INSTALLING_MARKER).delete() }
+        cleanupCachedRootfsArchives(distro.id)
 
+        lastFailedDistroId = null
         _state.value = SetupState.Ready
+        bumpCatalogRev()
         installLogRepository.logEvent(
             distroId = distro.id,
             phase = "Ready",
@@ -2540,28 +3139,37 @@ class ProotManager constructor(
      * Retry the failed phase of the most recent install attempt.
      *
      * Behaviour by phase:
-     *  - [Phase.RootfsDownload], [Phase.RootfsExtract] — wipes the
-     *    partial rootfs (the extract may have left a half-state) then
-     *    re-runs the full install. Network-side retries can land in
-     *    either bucket; in both cases the safest move is to start over
-     *    from the tarball.
+     *  - [Phase.RootfsDownload], [Phase.RootfsExtract] — wipes an incomplete
+     *    half-extracted tree if `bin/sh` never landed, then re-runs the
+     *    appropriate native ([installRootfs]) or foreign-arch
+     *    ([installForeignCatalogDistro]) install while reusing any
+     *    SHA-256-verified cached tarball (#840).
      *  - [Phase.BootstrapHook], [Phase.Baseline] — the rootfs is on
      *    disk, hooks are idempotent (see [RootfsHook.idempotent] —
      *    every shipped hook today qualifies). Re-runs hooks + baseline
-     *    without touching the rootfs files.
+     *    without touching the rootfs files or cached packages.
      *
      * No-op if current state isn't Error (already Ready, or in-flight).
-     * Issue #162 Phase 3d.
+     * Issue #162 Phase 3d, #840.
      */
     suspend fun retry() {
         val err = _state.value as? SetupState.Error ?: return
+        val targetId = lastFailedDistroId ?: activeDistro.id
+        setActiveDistroId(targetId)
         val distro = activeDistro
+        val foreignSpec = DistroCatalog.foreignCatalogSpec(distro.id)
         when (err.phase) {
             Phase.RootfsDownload, Phase.RootfsExtract -> {
-                Log.d(TAG, "[retry] wipe + reinstall for phase=${err.phase}")
-                deleteDistro(distro.id)
-                setActiveDistroId(distro.id)
-                installRootfs()
+                Log.d(TAG, "[retry] reinstall $targetId for phase=${err.phase}")
+                if (!rootfsFilesPresent(rootfsDirFor(distro.id))) {
+                    deleteDistro(distro.id)
+                }
+                if (foreignSpec != null) {
+                    installForeignCatalogDistro(foreignSpec.first, foreignSpec.second)
+                } else {
+                    setActiveDistroId(distro.id)
+                    installRootfs()
+                }
             }
             Phase.BootstrapHook, Phase.Baseline -> {
                 // Files-present (not isRootfsComplete): a hook/baseline
@@ -2569,11 +3177,15 @@ class ProotManager constructor(
                 // completion marker, so re-run just the idempotent
                 // post-extract setup, which writes the marker on success.
                 if (!rootfsFilesPresent(activeRootfsDir)) {
-                    Log.d(TAG, "[retry] rootfs missing; falling through to full install")
-                    installRootfs()
+                    Log.d(TAG, "[retry] rootfs missing for $targetId; falling through to full install")
+                    if (foreignSpec != null) {
+                        installForeignCatalogDistro(foreignSpec.first, foreignSpec.second)
+                    } else {
+                        installRootfs()
+                    }
                     return
                 }
-                Log.d(TAG, "[retry] re-running post-extract setup for phase=${err.phase}")
+                Log.d(TAG, "[retry] re-running post-extract setup for $targetId phase=${err.phase}")
                 val started = System.currentTimeMillis()
                 runPostExtractSetup(distro, started)
             }
@@ -2592,7 +3204,13 @@ class ProotManager constructor(
      * (e.g. proot-distro's `debian-bookworm-aarch64/`).
      */
     // internal for the #546 and #793 importer/exporter regression tests (same module).
-    internal fun extractTarball(tarball: File, destDir: File, source: RootfsSource) {
+    internal fun extractTarball(
+        tarball: File,
+        destDir: File,
+        source: RootfsSource,
+        applyOciWhiteouts: Boolean = false,
+        requireBinSh: Boolean = true,
+    ) {
         destDir.mkdirs()
         var fileCount = 0
         var symlinkCount = 0
@@ -2602,6 +3220,7 @@ class ProotManager constructor(
         // directory's mtime (#793).
         val deferredDirs = ArrayList<Triple<File, Int, Long>>()
         val recordedAttrs = loadTarAttrs(destDir)
+        val writtenInCurrentLayer = if (applyOciWhiteouts) HashSet<String>() else null
 
         val rawInput = tarball.inputStream().buffered()
         val decompressed: java.io.InputStream = when (source.format) {
@@ -2727,6 +3346,17 @@ class ProotManager constructor(
                     skipEntryData(gzIn, size)
                     continue
                 }
+                if (applyOciWhiteouts && handleOciWhiteoutEntry(
+                        destDir = destDir,
+                        outFile = outFile,
+                        writtenInCurrentLayer = writtenInCurrentLayer!!,
+                        recordedAttrs = recordedAttrs,
+                    )
+                ) {
+                    skipEntryData(gzIn, size)
+                    continue
+                }
+                writtenInCurrentLayer?.let { markWrittenInCurrentLayer(entryName, it) }
                 val entryIsDir = typeFlag == '5'.code.toByte() || nameMarksDir
                 clearPathIfWrongType(outFile, entryIsDir = entryIsDir)
 
@@ -2892,16 +3522,117 @@ class ProotManager constructor(
 
         saveTarAttrs(destDir, recordedAttrs)
 
-        // Check bin/sh exists — it's a symlink to /bin/busybox so we must
-        // not follow the link (the target is inside the rootfs, not the host)
-        val binSh = File(destDir, "bin/sh").toPath()
-        if (!java.nio.file.Files.exists(binSh, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (requireBinSh && !hasGuestShell(destDir)) {
             val binDir = File(destDir, "bin")
             val binContents = if (binDir.isDirectory) binDir.list()?.toList() else null
             throw RuntimeException(
                 "Extracted $fileCount files, $symlinkCount symlinks but bin/sh not found. " +
                     "bin/ contents: $binContents"
             )
+        }
+    }
+
+    private fun markWrittenInCurrentLayer(entryName: String, written: MutableSet<String>) {
+        written.add(entryName)
+        var slash = entryName.indexOf('/')
+        while (slash > 0) {
+            written.add(entryName.substring(0, slash))
+            slash = entryName.indexOf('/', slash + 1)
+        }
+    }
+
+    /**
+     * Apply OCI Image Spec v1 `.wh.<name>` and `.wh..wh..opq` layer whiteout markers (#863).
+     * Returns `true` when [outFile] is a `.wh.*` marker so the caller skips writing the marker itself.
+     */
+    private fun handleOciWhiteoutEntry(
+        destDir: File,
+        outFile: File,
+        writtenInCurrentLayer: Set<String>,
+        recordedAttrs: MutableMap<String, TarEntryAttrs>,
+    ): Boolean {
+        val baseName = outFile.name
+        if (!baseName.startsWith(".wh.")) return false
+
+        val parentDir = outFile.parentFile ?: destDir
+        if (!isWithinDir(destDir, parentDir)) return true
+
+        if (baseName == ".wh..wh..opq") {
+            if (parentDir.isDirectory && !java.nio.file.Files.isSymbolicLink(parentDir.toPath())) {
+                val parentRel = if (parentDir == destDir) "" else parentDir.relativeTo(destDir).invariantSeparatorsPath
+                for (child in parentDir.listFiles().orEmpty()) {
+                    if (parentDir == destDir && (child.name in INTERNAL_ROOTFS_MARKERS || child.name == ROOTFS_OCI_METADATA_FILE)) {
+                        continue
+                    }
+                    val childRel = if (parentRel.isEmpty()) child.name else "$parentRel/${child.name}"
+                    purgeWhiteoutVictim(destDir, child, childRel, writtenInCurrentLayer, recordedAttrs)
+                }
+            }
+            return true
+        }
+
+        if (baseName.startsWith(".wh..wh.")) {
+            // Ignore legacy AUFS metadata markers such as `.wh..wh..plnk`.
+            return true
+        }
+
+        val targetName = baseName.removePrefix(".wh.")
+        if (targetName.isEmpty() || targetName == "." || targetName == ".." || targetName.contains('/')) {
+            return true
+        }
+        if (parentDir == destDir && (targetName in INTERNAL_ROOTFS_MARKERS || targetName == ROOTFS_OCI_METADATA_FILE)) {
+            return true
+        }
+        val victim = File(parentDir, targetName)
+        if (!isWithinDir(destDir, victim)) return true
+        val victimRel = victim.relativeTo(destDir).invariantSeparatorsPath
+        purgeWhiteoutVictim(destDir, victim, victimRel, writtenInCurrentLayer, recordedAttrs)
+        return true
+    }
+
+    private fun purgeWhiteoutVictim(
+        destDir: File,
+        victim: File,
+        victimRel: String,
+        writtenInCurrentLayer: Set<String>,
+        recordedAttrs: MutableMap<String, TarEntryAttrs>,
+    ) {
+        if (!isWithinDir(destDir, victim)) return
+        val existsNoFollow = java.nio.file.Files.exists(victim.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        if (!existsNoFollow) {
+            removeAttrsUnder(victimRel, writtenInCurrentLayer, recordedAttrs)
+            return
+        }
+
+        val isRealDir = victim.isDirectory && !java.nio.file.Files.isSymbolicLink(victim.toPath())
+        val prefix = "$victimRel/"
+        val hasCurrentLayerDescendants = writtenInCurrentLayer.any { it.startsWith(prefix) }
+
+        if (victimRel in writtenInCurrentLayer || hasCurrentLayerDescendants) {
+            if (isRealDir) {
+                for (child in victim.listFiles().orEmpty()) {
+                    purgeWhiteoutVictim(destDir, child, "$victimRel/${child.name}", writtenInCurrentLayer, recordedAttrs)
+                }
+            }
+            return
+        }
+
+        forceDeleteRecursively(victim)
+        removeAttrsUnder(victimRel, writtenInCurrentLayer, recordedAttrs)
+    }
+
+    private fun removeAttrsUnder(
+        victimRel: String,
+        writtenInCurrentLayer: Set<String>,
+        recordedAttrs: MutableMap<String, TarEntryAttrs>,
+    ) {
+        val prefix = "$victimRel/"
+        val iter = recordedAttrs.keys.iterator()
+        while (iter.hasNext()) {
+            val k = iter.next()
+            if ((k == victimRel || k.startsWith(prefix)) && k !in writtenInCurrentLayer) {
+                iter.remove()
+            }
         }
     }
 
@@ -3775,18 +4506,54 @@ class ProotManager constructor(
      * [timeoutMs] is null, each line of combined output is streamed to
      * [onLine] as it arrives (#814).
      */
+    /**
+     * Optional test seam for [runCommandInProot] so JVM unit tests can exercise
+     * post-extract hooks and retry flows without `spyk(ProotManager)` JVMTI
+     * retransformation of this class (#840).
+     */
+    internal var commandRunnerOverride: (suspend (String, Long?, ((String) -> Unit)?) -> Pair<String, Int>)? = null
+
     suspend fun runCommandInProot(
         command: String,
         timeoutMs: Long? = null,
         onLine: ((String) -> Unit)? = null,
-    ): Pair<String, Int> =
-        withContext(Dispatchers.IO) {
-            val process = startCommandInProot(command)
+    ): Pair<String, Int> {
+        commandRunnerOverride?.let { return it(command, timeoutMs, onLine) }
+        return runCommandInRootfs(
+            rootfsDir = activeRootfsDir,
+            command = command,
+            distroId = activeDistroId,
+            timeoutMs = timeoutMs,
+            onLine = onLine,
+        )
+    }
+
+    suspend fun runCommandInRootfs(
+        rootfsDir: File,
+        command: String,
+        distroId: String = activeDistroId,
+        guestUser: GuestUserSpec = GuestUserSpec.ROOT,
+        workdir: String = guestUser.home,
+        extraBinds: List<CustomBind> = emptyList(),
+        extraEnv: Map<String, String> = emptyMap(),
+        loginShell: Boolean = true,
+        remapLowPortsOverride: Boolean = false,
+        timeoutMs: Long? = null,
+        onLine: ((String) -> Unit)? = null,
+    ): Pair<String, Int> {
+        return withContext(Dispatchers.IO) {
+            val process = startCommandInRootfs(
+                rootfsDir = rootfsDir,
+                command = command,
+                distroId = distroId,
+                guestUser = guestUser,
+                workdir = workdir,
+                extraBinds = extraBinds,
+                extraEnv = extraEnv,
+                loginShell = loginShell,
+                remapLowPortsOverride = remapLowPortsOverride,
+            )
             if (timeoutMs == null) {
-                // Unbounded, as every caller but one still is. Bounding a
-                // package install would turn a slow network into a failure,
-                // which is a worse trade than waiting; #503 is only fixed for
-                // the step that is already best-effort.
                 val output = if (onLine == null) {
                     process.inputStream.bufferedReader().readText()
                 } else {
@@ -3801,9 +4568,6 @@ class ProotManager constructor(
             } else {
                 val run = readProcessBounded(process, timeoutMs)
                 if (run.timedOut) {
-                    // Program name only. Which command hung is the diagnostic; its
-                    // arguments are where the secrets are — `mysql -p…`, an auth
-                    // header, a token in a URL (#518).
                     Log.w(
                         TAG,
                         "Guest command exceeded ${timeoutMs}ms and was killed: " +
@@ -3813,6 +4577,7 @@ class ProotManager constructor(
                 Pair(run.output, run.exitCode)
             }
         }
+    }
 
     /**
      * Ensure a writable host dir to overlay at the guest's `/dev/shm`. Android's
@@ -3958,59 +4723,170 @@ class ProotManager constructor(
     fun startCommandInProot(command: String): Process =
         startCommandInProot(command, GuestUserSpec.ROOT)
 
-    fun startCommandInProot(command: String, guestUser: GuestUserSpec): Process {
-        val prootBin = prootBinary ?: throw IllegalStateException("PRoot not available")
-        // Refresh the guest resolver before every guest command (#446). This is the
-        // path package installs run through — the exact thing that hangs when
-        // resolv.conf points at resolvers the network won't route to — so it must
-        // reflect the current DNS setting, not whatever was written at install time.
-        applyResolvConf(activeRootfsDir)
-        applyMirrorConfig(activeRootfsDir, activeDistroId)
-        ensureAptSandboxConfig(activeRootfsDir)
-        val routingCfg = routingConfig(activeDistroId)
-        val tunnelEnv = guestTunnelEnvVars(activeDistroId)
-        val effectiveCommand = ProotRouting.wrapShellCommandIfNeeded(
+    fun startCommandInProot(command: String, guestUser: GuestUserSpec): Process =
+        startCommandInRootfs(
             rootfsDir = activeRootfsDir,
+            command = command,
+            distroId = activeDistroId,
+            guestUser = guestUser,
+            workdir = guestUser.home,
+        )
+
+    /**
+     * Resolve an OCI / `Dockerfile` / Compose `USER` specification (`username`, `uid`,
+     * `username:group`, or `uid:gid`) against `<rootfsDir>/etc/passwd` and `/etc/group`
+     * without clobbering existing system accounts (`nginx`, `postgres`, `node`), falling
+     * back to [provisionGuestUser] only when a named non-root user does not yet exist (#863).
+     */
+    fun resolveGuestUserInRootfs(rootfsDir: File, rawUserSpec: String): GuestUserSpec {
+        val trimmed = rawUserSpec.trim()
+        if (trimmed.isEmpty() || trimmed == "root" || trimmed == "0" || trimmed == "0:0") {
+            return GuestUserSpec.ROOT
+        }
+        val userPart = trimmed.substringBefore(':').trim()
+        val groupPart = trimmed.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }
+
+        val passwdLines = File(rootfsDir, "etc/passwd").takeIf { it.isFile }
+            ?.let { runCatching { it.readLines(Charsets.UTF_8) }.getOrNull() }
+            .orEmpty()
+        val groupLines = File(rootfsDir, "etc/group").takeIf { it.isFile }
+            ?.let { runCatching { it.readLines(Charsets.UTF_8) }.getOrNull() }
+            .orEmpty()
+
+        fun resolveExplicitGid(rawGroup: String?): Int? {
+            if (rawGroup == null) return null
+            rawGroup.toIntOrNull()?.let { return it }
+            for (line in groupLines) {
+                val parts = line.split(':')
+                if (parts.size >= 3 && parts[0] == rawGroup) {
+                    parts[2].toIntOrNull()?.let { return it }
+                }
+            }
+            return null
+        }
+
+        val explicitGid = resolveExplicitGid(groupPart)
+        val numericUid = userPart.toIntOrNull()
+        if (numericUid != null) {
+            if (numericUid == 0 && (explicitGid == null || explicitGid == 0)) return GuestUserSpec.ROOT
+            for (line in passwdLines) {
+                val parts = line.split(':')
+                if (parts.size >= 6 && parts[2].toIntOrNull() == numericUid) {
+                    val gid = explicitGid ?: parts[3].toIntOrNull() ?: numericUid
+                    return GuestUserSpec(
+                        username = parts[0].ifEmpty { "uid$numericUid" },
+                        uid = numericUid,
+                        gid = gid,
+                        home = parts[5].ifEmpty { "/" },
+                    )
+                }
+            }
+            return GuestUserSpec(
+                username = "uid$numericUid",
+                uid = numericUid,
+                gid = explicitGid ?: numericUid,
+                home = "/",
+            )
+        }
+
+        for (line in passwdLines) {
+            val parts = line.split(':')
+            if (parts.size >= 6 && parts[0] == userPart) {
+                val uid = parts[2].toIntOrNull() ?: 1000
+                val gid = explicitGid ?: parts[3].toIntOrNull() ?: uid
+                if (uid == 0 && gid == 0) return GuestUserSpec.ROOT
+                return GuestUserSpec(
+                    username = userPart,
+                    uid = uid,
+                    gid = gid,
+                    home = parts[5].ifEmpty { "/" },
+                )
+            }
+        }
+        return provisionGuestUser(rootfsDir, userPart)
+    }
+
+    fun startCommandInRootfs(
+        rootfsDir: File,
+        command: String,
+        distroId: String = activeDistroId,
+        guestUser: GuestUserSpec = GuestUserSpec.ROOT,
+        workdir: String = guestUser.home,
+        extraBinds: List<CustomBind> = emptyList(),
+        extraEnv: Map<String, String> = emptyMap(),
+        loginShell: Boolean = true,
+        remapLowPortsOverride: Boolean = false,
+    ): Process {
+        val prootBin = prootBinary ?: throw IllegalStateException("PRoot not available")
+        applyResolvConf(rootfsDir, distroId)
+        applyMirrorConfig(rootfsDir, distroId)
+        ensureAptSandboxConfig(rootfsDir)
+        val routingCfg = routingConfig(distroId)
+        val tunnelEnv = guestTunnelEnvVars(distroId)
+        val effectiveCommand = ProotRouting.wrapShellCommandIfNeeded(
+            rootfsDir = rootfsDir,
             config = routingCfg,
             env = tunnelEnv,
             command = command,
         )
-        val netPolicy = netPolicyArgs(activeDistroId)
-        val sysSelinuxMask = selinuxMaskBind(activeRootfsDir)
-        val chrootNgBin = resolveChrootNgBinaryIfEligible(
-            distroId = activeDistroId,
-            hasNetPolicy = netPolicy.isNotEmpty(),
-            allowPortRemapFallback = false,
-        )
+        val netPolicy = netPolicyArgs(distroId)
+        val sysSelinuxMask = selinuxMaskBind(rootfsDir)
+        val usePortRemap = remapLowPortsOverride || remapLowPorts
+        val chrootNgBin = if (remapLowPortsOverride) {
+            null
+        } else {
+            resolveChrootNgBinaryIfEligible(
+                distroId = distroId,
+                hasNetPolicy = netPolicy.isNotEmpty(),
+                allowPortRemapFallback = false,
+            )
+        }
+        val extraBindLong = extraBinds
+            .filter { bindHostPresent(it.host) }
+            .map { "--bind=${it.spec()}" }
+        val shellFlag = if (loginShell) "-lc" else "-c"
+        val effectiveWorkdir = workdir.ifBlank { guestUser.home }
+
+        val baseEnvMap = LinkedHashMap<String, String>().apply {
+            put("HOME", guestUser.home)
+            put("USER", guestUser.username)
+            put("LOGNAME", guestUser.username)
+            put("LANG", "C.UTF-8")
+            put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+            put("TERM", "xterm-256color")
+            put("TMPDIR", "/tmp")
+            put(ShizukuBridgeProtocol.SOCKET_ENV_VAR, ShizukuBridgeProtocol.GUEST_SOCKET_PATH)
+            put(OciBridgeProtocol.SOCKET_ENV_VAR, OciBridgeProtocol.GUEST_SOCKET_PATH)
+            put(OciBridgeProtocol.DISTRO_ENV_VAR, distroId)
+            for (entry in PROOT_SANDBOX_ENV) {
+                val eq = entry.indexOf('=')
+                if (eq > 0) put(entry.substring(0, eq), entry.substring(eq + 1))
+            }
+            tunnelEnv.forEach { (k, v) -> put(k, v) }
+            extraEnv.forEach { (k, v) -> put(k, v) }
+        }
+        val envPairs = baseEnvMap.map { (k, v) -> "$k=$v" }
+
         if (chrootNgBin != null) {
             val inv = buildChrootNgCommand(
                 chrootNgBinary = chrootNgBin,
-                rootfsDir = activeRootfsDir,
+                rootfsDir = rootfsDir,
                 guestUser = guestUser,
-                workdir = guestUser.home,
+                workdir = effectiveWorkdir,
                 rawBindSpecs = buildList {
                     add("/sys:/sys")
                     add(sysSelinuxMask)
                     add("${context.cacheDir.absolutePath}:/tmp")
-                    addAll(shizukuGuestBindArgs(activeRootfsDir, longForm = true))
+                    addAll(shizukuGuestBindArgs(rootfsDir, longForm = true))
+                    addAll(ociGuestBindArgs(rootfsDir, longForm = true))
                     deviceModelDevicetreeBind()?.let(::add)
                     addAll(androidSystemBindArgs(longForm = true))
                     addAll(storageBindLongArgs())
-                    addAll(customBindLongArgs(activeDistroId))
+                    addAll(customBindLongArgs(distroId))
+                    addAll(extraBindLong)
                 },
-                guestEnv = buildList {
-                    add("HOME=${guestUser.home}")
-                    add("USER=${guestUser.username}")
-                    add("LOGNAME=${guestUser.username}")
-                    add("LANG=C.UTF-8")
-                    add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-                    add("TERM=xterm-256color")
-                    add("TMPDIR=/tmp")
-                    add("${ShizukuBridgeProtocol.SOCKET_ENV_VAR}=${ShizukuBridgeProtocol.GUEST_SOCKET_PATH}")
-                    addAll(PROOT_SANDBOX_ENV)
-                    tunnelEnv.forEach { (k, v) -> add("$k=$v") }
-                },
-                programAndArgs = listOf("/bin/sh", "-lc", effectiveCommand),
+                guestEnv = envPairs,
+                programAndArgs = listOf("/bin/sh", shellFlag, effectiveCommand),
                 cngTmpDir = ensureChrootNgTmpDir(),
             )
             return ProcessBuilder(inv.args).apply {
@@ -4022,41 +4898,23 @@ class ProotManager constructor(
         }
 
         val loaderPath = File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so").absolutePath
-        // Mirror termux/proot-distro v4.29.0's `run_proot_cmd` invocation
-        // (distro-plugins runner). Empirically that's the proven pattern
-        // for running xbps-install / apt-get / pacman inside this exact
-        // Void tarball — Termux users install Xfce4 on Void daily via
-        // `proot-distro login void` + `xbps-install -Sy xfce4`. The
-        // missing /dev/fd, /dev/std{in,out,err}, /dev/random bindings
-        // and the fake /proc files are what breaks fontconfig's
-        // pre-INSTALL when invoked via the bare ProcessBuilder we used
-        // before. See proot-distro/proot-distro.sh:run_proot_cmd().
-        val rootfsPath = activeRootfsDir.absolutePath
+        val rootfsPath = rootfsDir.absolutePath
         val devShm = ensureDevShm()
         val args = mutableListOf(
             prootBin,
             "-L",
             "--kernel-release=6.2.1",
             "--link2symlink",
-            // #375: emulate SysV IPC (msgget/semget/shmget) in proot — Android
-            // kernels ship without it, which broke fakeroot's default sysv
-            // faked transport (Arch makepkg). The bundled termux proot fork
-            // carries the extension; it was just never enabled.
             "--sysvipc",
             "--kill-on-exit",
-            // #325: route foreign-arch execs through a bundled qemu-user loader.
-            // Inert unless the active rootfs is marked foreign AND its loader is
-            // bundled — otherwise an empty spread.
-            *qemuUserArgs(activeDistroId).toTypedArray(),
+            *qemuUserArgs(distroId).toTypedArray(),
             *netPolicy.toTypedArray(),
+            *(if (usePortRemap) arrayOf("-p") else emptyArray()),
             "--rootfs=$rootfsPath",
             guestUser.prootLongIdentityArg,
-            "--cwd=${guestUser.home}",
+            "--cwd=$effectiveWorkdir",
             "--bind=/dev",
             "--bind=/dev/urandom:/dev/random",
-            // Writable /dev/shm — Android's /dev (bound above) is read-only and
-            // has no shm, so POSIX shared memory (shm_open) fails for Mono/.NET,
-            // Chromium, etc. Overlay a cacheDir-backed dir so it works.
             "--bind=$devShm:/dev/shm",
             "--bind=/proc",
             "--bind=/proc/self/fd:/dev/fd",
@@ -4064,41 +4922,24 @@ class ProotManager constructor(
             "--bind=/proc/self/fd/1:/dev/stdout",
             "--bind=/proc/self/fd/2:/dev/stderr",
             "--bind=/sys",
-            *fakeProcBindArgs(activeRootfsDir, longForm = true),
+            *fakeProcBindArgs(rootfsDir, longForm = true),
             "--bind=$sysSelinuxMask",
             "--bind=${context.cacheDir.absolutePath}:/tmp",
-            *shizukuGuestBindArgs(activeRootfsDir, longForm = true),
-            // #304: surface the device model at the devicetree path fastfetch reads.
+            *shizukuGuestBindArgs(rootfsDir, longForm = true),
+            *ociGuestBindArgs(rootfsDir, longForm = true),
             *(deviceModelDevicetreeBind()?.let { arrayOf("--bind=$it") } ?: emptyArray()),
-            // #304 part 2: optionally expose Android's system partitions (opt-in).
             *androidSystemBindArgs(longForm = true),
-            // #420: expose the user's shared storage (/storage, /sdcard), so a
-            // one-shot command, an app launched into a desktop, and MCP run_in_proot
-            // all reach the user's files like the shell/desktop do.
             *storageBindLongArgs().toTypedArray(),
-            // #301: per-distro user-defined extra binds, so a one-shot command
-            // (and MCP run_in_proot) sees the same mounts as the shell/desktop.
-            *customBindLongArgs(activeDistroId).toTypedArray(),
+            *customBindLongArgs(distroId).toTypedArray(),
+            *extraBindLong.toTypedArray(),
             "/usr/bin/env", "-i",
-            "HOME=${guestUser.home}",
-            "USER=${guestUser.username}",
-            "LOGNAME=${guestUser.username}",
-            "LANG=C.UTF-8",
-            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "TERM=xterm-256color",
-            "TMPDIR=/tmp",
-            "${ShizukuBridgeProtocol.SOCKET_ENV_VAR}=${ShizukuBridgeProtocol.GUEST_SOCKET_PATH}",
-            *PROOT_SANDBOX_ENV.toTypedArray(),
-            *(tunnelEnv.map { (k, v) -> "$k=$v" } + listOf("/bin/sh", "-lc", effectiveCommand)).toTypedArray(),
+            *(envPairs + listOf("/bin/sh", shellFlag, effectiveCommand)).toTypedArray(),
         )
         return ProcessBuilder(args).apply {
-            // proot/PROOT_LOADER vars must live in the OUTER env so
-            // the proot binary itself finds its loader. The tracee's
-            // env is reset by `env -i` inside proot.
             environment().apply {
                 put("PROOT_TMP_DIR", context.cacheDir.absolutePath)
                 put("PROOT_LOADER", loaderPath)
-                put("PROOT_L2S_DIR", l2sEnvValue(activeDistroId))
+                put("PROOT_L2S_DIR", l2sEnvValue(distroId))
             }
             redirectErrorStream(true)
         }.start()
@@ -4367,9 +5208,9 @@ class ProotManager constructor(
             val missingComponents = missingDesktopBinaries(activeRootfsDir, de.extraBinaries)
             if (missingComponents.isNotEmpty()) {
                 val names = missingComponents.joinToString(", ") { it.substringAfterLast('/') }
-                val message = "${de.label} installed but these components are missing: " +
-                    "$names. The package install may have been interrupted — uninstall " +
-                    "the desktop and install it again."
+                val message = "${de.label} installed ${de.verifyBinary.substringAfterLast('/')} " +
+                    "but these components are missing: $names. The package install may have been " +
+                    "interrupted — tap Install again to resume from cached packages."
                 installLogRepository.logEvent(
                     distroId = distro.id,
                     phase = "DePackage:${de.spec.id}",
@@ -4424,9 +5265,10 @@ class ProotManager constructor(
                     // Store encrypted for the VNC viewer to use on subsequent starts
                     storedVncPassword = vncPassword
                 } else {
-                    // No password — remove any existing passwd file so server uses None
+                    // No password — remove any existing passwd file and stored VNC secret so server + viewer agree on None
                     File(activeRootfsDir, "root/.vnc/passwd").delete()
                     File(activeRootfsDir, "root/.haven-vnc-password").delete()
+                    storedVncPassword = null
                     Log.d(TAG, "No VNC password set, using SecurityTypes None")
                 }
 
@@ -4443,17 +5285,22 @@ chmod +x /root/.vnc/xstartup""")
             // Seed minimum-viable config files (Phase 4 nested wlroots
             // compositors need at least a headless output declaration to
             // render anything). Write-if-absent so user edits survive a
-            // re-install. NativeCompositor and X11Vnc DEs declare an
-            // empty configSeed map today and skip this loop unchanged.
+            // re-install, and mirror `root/...` entries into a configured
+            // non-root guest user's `$HOME/...` (#718, #840) so Sway/Hyprland/niri
+            // read the headless config instead of `/etc/sway/config` (which
+            // leaves HEADLESS-1 DPMS-off on wlroots 0.19+).
+            val guestUser = ensureGuestUser(activeRootfsDir, activeDistroId)
             for ((relPath, content) in de.spec.configSeed) {
-                val target = File(activeRootfsDir, relPath)
-                if (target.exists()) {
-                    Log.d(TAG, "[de-config ${de.spec.id}] keeping existing $relPath")
-                    continue
+                for (seedPath in configSeedPathsForGuestUser(relPath, guestUser)) {
+                    val target = File(activeRootfsDir, seedPath)
+                    if (target.exists()) {
+                        Log.d(TAG, "[de-config ${de.spec.id}] keeping existing $seedPath")
+                        continue
+                    }
+                    target.parentFile?.mkdirs()
+                    target.writeText(content)
+                    Log.d(TAG, "[de-config ${de.spec.id}] seeded $seedPath (${content.length} bytes)")
                 }
-                target.parentFile?.mkdirs()
-                target.writeText(content)
-                Log.d(TAG, "[de-config ${de.spec.id}] seeded $relPath (${content.length} bytes)")
             }
 
             // Nested-Wayland DEs (Sway / Hyprland / Niri) need the
@@ -4531,9 +5378,12 @@ chmod +x /root/.vnc/xstartup""")
             File(activeRootfsDir, "root").mkdirs()
             File(activeRootfsDir, "root/.haven-desktop")
                 .writeText((installedDesktops + de).joinToString("\n") { it.name })
+            File(activeRootfsDir, "root/.haven-desktop-config-version")
+                .writeText("$DESKTOP_CONFIG_SCHEMA_VERSION\n")
             if (de.verifyBinary.startsWith("root/.haven-")) {
                 File(activeRootfsDir, de.verifyBinary).writeText(de.name)
             }
+            bumpCatalogRev()
             installLogRepository.logEvent(
                 distroId = activeDistro.id,
                 phase = "DeConfig:${de.spec.id}",
@@ -4635,7 +5485,7 @@ chmod +x /root/.vnc/xstartup""")
         rootfsArch?.abi?.let { abi ->
             if (abi == "arm64-v8a" || abi == "x86_64" || abi == "armeabi-v7a") return abi
         }
-        return android.os.Build.SUPPORTED_ABIS.firstOrNull {
+        return (android.os.Build.SUPPORTED_ABIS ?: emptyArray()).firstOrNull {
             it == "arm64-v8a" || it == "x86_64" || it == "armeabi-v7a"
         }
     }
@@ -4644,7 +5494,7 @@ chmod +x /root/.vnc/xstartup""")
         if (de.spec.launch !is LaunchSpec.NestedWayland) return
         val abi = guestAbiFor(activeRootfsDir)
         if (abi == null) {
-            Log.w(TAG, "[de-config ${de.spec.id}] no wayvnc shim asset for ABI ${android.os.Build.SUPPORTED_ABIS.toList()}")
+            Log.w(TAG, "[de-config ${de.spec.id}] no wayvnc shim asset for ABI ${android.os.Build.SUPPORTED_ABIS?.toList().orEmpty()}")
             return
         }
         val asset = "wayvnc-shim/$abi/libhaven_wayvnc_shim.so"
@@ -4889,25 +5739,65 @@ chmod +x /root/.vnc/xstartup""")
         // the staged script themselves.
         stageWayvncBuildScript()
         stageQemu11BuildScript()
-        for ((relPath, content) in de.spec.configSeed) {
-            val target = File(activeRootfsDir, relPath)
-            val existing = if (target.exists()) {
-                runCatching { target.readText() }.getOrNull()
-            } else null
-            if (existing == content) continue
-            val migrate = existing != null &&
-                de.spec.legacyConfigMarkers.any { existing.contains(it) }
-            if (existing == null || migrate) {
-                target.parentFile?.mkdirs()
-                target.writeText(content)
-                Log.d(
-                    TAG,
-                    "[de-config ${de.spec.id}] ${if (migrate) "migrated" else "seeded"} " +
-                        "$relPath (${content.length} bytes)",
-                )
+        val guestUser = ensureGuestUser(activeRootfsDir, activeDistroId)
+        val homeDirs = buildList {
+            add(File(activeRootfsDir, "root"))
+            if (!guestUser.isRoot) {
+                add(File(activeRootfsDir, guestUser.home.trimStart('/')))
             }
         }
+        for (homeDir in homeDirs) {
+            File(homeDir, ".cache").mkdirs()
+            File(homeDir, ".config").mkdirs()
+        }
+        for ((relPath, content) in de.spec.configSeed) {
+            for (seedPath in configSeedPathsForGuestUser(relPath, guestUser)) {
+                val target = File(activeRootfsDir, seedPath)
+                val existing = if (target.exists()) {
+                    runCatching { target.readText() }.getOrNull()
+                } else null
+                if (existing == content) continue
+                val staleHavenSwayDefault = de == DesktopEnvironment.SWAY &&
+                    existing != null &&
+                    existing.startsWith("# Haven nested-wayland default config") &&
+                    (!existing.contains("output HEADLESS-1 dpms on") || !existing.contains("1280x720@60Hz"))
+                val migrate = existing != null &&
+                    (staleHavenSwayDefault || de.spec.legacyConfigMarkers.any { existing.contains(it) })
+                if (existing == null || migrate) {
+                    target.parentFile?.mkdirs()
+                    target.writeText(content)
+                    Log.d(
+                        TAG,
+                        "[de-config ${de.spec.id}] ${if (migrate) "migrated" else "seeded"} " +
+                            "$seedPath (${content.length} bytes)",
+                    )
+                }
+            }
+        }
+        if (de.spec.launch is LaunchSpec.NestedWayland) {
+            for (homeDir in homeDirs) {
+                val fuzzelFile = File(homeDir, ".config/fuzzel/fuzzel.ini")
+                if (fuzzelFile.exists() &&
+                    runCatching { fuzzelFile.readText().contains("launch-prefix=") }.getOrDefault(false)
+                ) {
+                    fuzzelFile.delete()
+                }
+            }
+            writeNestedWaylandFuzzelConfig(overwriteExisting = false)
+        }
+        runCatching {
+            val stamp = File(activeRootfsDir, "root/.haven-desktop-config-version")
+            stamp.parentFile?.mkdirs()
+            stamp.writeText("$DESKTOP_CONFIG_SCHEMA_VERSION\n")
+        }
     }
+
+    private fun configSeedPathsForGuestUser(relPath: String, guestUser: GuestUserSpec): List<String> =
+        if (!guestUser.isRoot && relPath.startsWith("root/")) {
+            listOf(relPath, "${guestUser.home.trimStart('/')}/${relPath.removePrefix("root/")}")
+        } else {
+            listOf(relPath)
+        }
 
     suspend fun uninstallDesktop(de: DesktopEnvironment) {
         try {
@@ -4948,6 +5838,7 @@ chmod +x /root/.vnc/xstartup""")
             if (de.verifyBinary.startsWith("root/.haven-")) {
                 File(activeRootfsDir, de.verifyBinary).delete()
             }
+            bumpCatalogRev()
             Log.d(TAG, "${de.label} uninstalled, remaining: ${others.map { it.name }}")
             _desktopState.value = DesktopSetupState.Complete
         } catch (e: Exception) {
@@ -4973,16 +5864,17 @@ chmod +x /root/.vnc/xstartup""")
      * thunar, mousepad, imv-wayland, mpv if those binaries are
      * present in the rootfs at config time.
      */
-    private fun writeNestedWaylandFuzzelConfig() {
+    private fun writeNestedWaylandFuzzelConfig(overwriteExisting: Boolean = true) {
         val rootfsDir = activeRootfsDir
-        val root = File(rootfsDir, "root")
+        val guestUser = ensureGuestUser(rootfsDir, activeDistroId)
+        val homeDirs = buildList {
+            add(File(rootfsDir, "root"))
+            if (!guestUser.isRoot) {
+                add(File(rootfsDir, guestUser.home.trimStart('/')))
+            }
+        }
 
-        // fuzzel — large enough text for VNC at 1280x720; no
-        // launch-prefix because the labwc /usr/local/bin/launch hook
-        // isn't shipped (would crash on every selection).
-        File(root, ".config/fuzzel").mkdirs()
-        File(root, ".config/fuzzel/fuzzel.ini").writeText(
-            """
+        val fuzzelIni = """
             |[main]
             |font=Noto Sans:size=14
             |width=30
@@ -4990,12 +5882,7 @@ chmod +x /root/.vnc/xstartup""")
             |prompt=>
             |layer=overlay
             """.trimMargin()
-        )
-
-        // foot — borderless, mobile-friendly font size.
-        File(root, ".config/foot").mkdirs()
-        File(root, ".config/foot/foot.ini").writeText(
-            """
+        val footIni = """
             |[main]
             |font=monospace:size=11
             |pad=2x2
@@ -5003,11 +5890,28 @@ chmod +x /root/.vnc/xstartup""")
             |[csd]
             |preferred=none
             """.trimMargin()
-        )
+
+        for (homeDir in homeDirs) {
+            File(homeDir, ".cache").mkdirs()
+            // fuzzel — large enough text for VNC at 1280x720; no
+            // launch-prefix because the labwc /usr/local/bin/launch hook
+            // isn't shipped (would crash on every selection).
+            val fuzzelFile = File(homeDir, ".config/fuzzel/fuzzel.ini")
+            if (overwriteExisting || !fuzzelFile.exists()) {
+                fuzzelFile.parentFile?.mkdirs()
+                fuzzelFile.writeText(fuzzelIni)
+            }
+            // foot — borderless, mobile-friendly font size.
+            val footFile = File(homeDir, ".config/foot/foot.ini")
+            if (overwriteExisting || !footFile.exists()) {
+                footFile.parentFile?.mkdirs()
+                footFile.writeText(footIni)
+            }
+        }
 
         // .desktop entries — write to both user and system dirs so
         // fuzzel finds them regardless of $XDG_DATA_HOME / $XDG_DATA_DIRS.
-        val appsDir = File(root, ".local/share/applications").apply { mkdirs() }
+        val userAppsDirs = homeDirs.map { File(it, ".local/share/applications").apply { mkdirs() } }
         val sysAppsDir = File(rootfsDir, "usr/share/applications").apply { mkdirs() }
         val entries = mutableMapOf(
             "foot.desktop" to """
@@ -5066,7 +5970,7 @@ chmod +x /root/.vnc/xstartup""")
             if (File(rootfsDir, app.binary).exists()) entries[app.file] = app.content
         }
         for ((name, content) in entries) {
-            File(appsDir, name).writeText(content)
+            userAppsDirs.forEach { dir -> File(dir, name).writeText(content) }
             File(sysAppsDir, name).writeText(content)
         }
         Log.d(TAG, "Seeded fuzzel + ${entries.size} .desktop entries for nested-Wayland")
@@ -5319,6 +6223,7 @@ chmod +x /root/.vnc/xstartup""")
             forceDeleteRecursively(File(context.filesDir, "proot/rootfs/alpine"))
         }
         _state.value = SetupState.NotInstalled
+        bumpCatalogRev()
     }
 
     /**
@@ -5329,6 +6234,9 @@ chmod +x /root/.vnc/xstartup""")
      * the recovery path for a broken-state install.
      */
     fun deleteDistro(distroId: String) {
+        if (ociContainerManagerInitialized) {
+            runCatching { ociContainerManager.stopContainersForDistro(distroId) }
+        }
         val dir = rootfsDirFor(distroId)
         if (!forceDeleteRecursively(dir)) {
             Log.w(TAG, "deleteDistro: could not fully remove ${dir.absolutePath}")
@@ -5350,6 +6258,7 @@ chmod +x /root/.vnc/xstartup""")
             reconcileActiveDistro()
         }
         _state.value = if (isReady) SetupState.Ready else SetupState.NotInstalled
+        bumpCatalogRev()
         Log.d(TAG, "Deleted distro: $distroId")
     }
 
@@ -5767,7 +6676,18 @@ chmod +x /root/.vnc/xstartup""")
 
             // Ensure S_ISUID (04755) is set on su/sudo binaries so PRoot's fake_id0
             // extension grants euid=0 + fake CAP_SETUID on execve (#721).
-            for (relBin in listOf("bin/su", "usr/bin/su", "usr/bin/sudo", "bin/busybox")) {
+            // Ubuntu 26.04 routes /usr/bin/sudo via /etc/alternatives/sudo to
+            // /usr/bin/sudo.ws or /usr/lib/cargo/bin/sudo (#929).
+            for (
+                relBin in listOf(
+                    "bin/su",
+                    "usr/bin/su",
+                    "usr/bin/sudo",
+                    "usr/bin/sudo.ws",
+                    "usr/lib/cargo/bin/sudo",
+                    "bin/busybox",
+                )
+            ) {
                 val bin = File(rootfsDir, relBin)
                 if (bin.isFile && !java.nio.file.Files.isSymbolicLink(bin.toPath())) {
                     runCatching { android.system.Os.chmod(bin.absolutePath, 0b100_111_101_101) } // 04755
@@ -6097,7 +7017,8 @@ internal fun buildChrootNgCommand(
             add("-E")
             add(envSpec)
         }
-        add(rootfsDir.absolutePath)
+        val canonicalRootfsPath = runCatching { rootfsDir.canonicalFile }.getOrDefault(rootfsDir).absolutePath
+        add(canonicalRootfsPath)
         addAll(effectiveProgram)
     }
 

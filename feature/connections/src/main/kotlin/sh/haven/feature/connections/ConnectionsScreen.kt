@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -54,9 +57,12 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NoEncryption
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Laptop
@@ -64,6 +70,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -200,14 +207,13 @@ fun ConnectionsScreen(
 ) {
     val connections by viewModel.connections.collectAsState()
     val groups by viewModel.groups.collectAsState()
+    val collapsedParentIds by viewModel.collapsedParentIds.collectAsState()
+    val pinnedItemKeys by viewModel.pinnedItemKeys.collectAsState()
+    val lockedItemKeys by viewModel.lockedItemKeys.collectAsState()
     val sshKeys by viewModel.sshKeys.collectAsState()
     val identities by viewModel.identities.collectAsState()
     val totpSecrets by viewModel.totpSecrets.collectAsState()
     val tunnelConfigs by viewModel.tunnelConfigs.collectAsState()
-    // Installed distros for a LOCAL profile's "open in" picker. Snapshotted
-    // for this screen's lifetime — installs are rare and re-entering the
-    // screen refreshes it.
-    val availableLocalDistros = remember { viewModel.installedLocalDistros() }
     val availableUsbDevices = remember { viewModel.availableUsbDevices() }
     val shareStorageWithGuest by viewModel.shareStorageWithGuest.collectAsState()
     var showTunnelsScreen by remember { mutableStateOf(false) }
@@ -344,9 +350,16 @@ fun ConnectionsScreen(
     // later manual "Add" isn't pre-filled.
     var prefillDraft by remember { mutableStateOf<ConnectionProfile?>(null) }
     var showImportRclone by rememberSaveable { mutableStateOf(false) }
+    var showImportSshHosts by rememberSaveable { mutableStateOf(false) }
     var showVmSetup by rememberSaveable { mutableStateOf(false) }
     var editingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     val editingProfile = editingProfileId?.let { id -> connections.firstOrNull { it.id == id } }
+    // Refresh installed distros whenever the Add/Edit dialog opens so newly
+    // pulled OCI images or distros installed on Desktop -> Manage appear
+    // immediately without leaving the pager (#863).
+    val availableLocalDistros = remember(showAddDialog, editingProfileId) {
+        viewModel.installedLocalDistros()
+    }
     var connectingProfile by remember { mutableStateOf<ConnectionProfile?>(null) }
     var deployingProfile by remember { mutableStateOf<ConnectionProfile?>(null) }
     var portForwardProfile by remember { mutableStateOf<ConnectionProfile?>(null) }
@@ -596,6 +609,11 @@ fun ConnectionsScreen(
                 prefillDraft = null
                 showImportRclone = true
             },
+            onImportSshHosts = {
+                showAddDialog = false
+                prefillDraft = null
+                showImportSshHosts = true
+            },
             onScanSubnet = { viewModel.scanSubnet() },
             onScanSubnetSmb = { viewModel.scanSubnetSmb() },
             jumpScanning = jumpScanning,
@@ -614,8 +632,8 @@ fun ConnectionsScreen(
                 showAddDialog = false
                 prefillDraft = null
             },
-            onSave = { profile, cfTunnel, mcpTunnel ->
-                viewModel.saveProfileWithEmbeddedCloudflareTunnel(profile, cfTunnel)
+            onSave = { profile, cfTunnel, mcpTunnel, stunnelBlob ->
+                viewModel.saveProfileWithEmbeddedCloudflareTunnel(profile, cfTunnel, stunnelBlob)
                 viewModel.reconcileMcpReverseTunnel(profile.id, mcpTunnel)
                 showAddDialog = false
                 prefillDraft = null
@@ -668,6 +686,23 @@ fun ConnectionsScreen(
 
     if (showImportRclone) {
         ImportRcloneConfigDialog(onDismiss = { showImportRclone = false })
+    }
+
+    if (showImportSshHosts) {
+        ImportSshHostsDialog(
+            existingProfiles = connections,
+            groups = groups,
+            onImport = { selected, skipped, destination, onComplete, onError ->
+                viewModel.importSshHosts(
+                    selected = selected,
+                    skippedCount = skipped,
+                    destination = destination,
+                    onComplete = onComplete,
+                    onError = onError,
+                )
+            },
+            onDismiss = { showImportSshHosts = false },
+        )
     }
 
     if (showVmSetup) {
@@ -804,8 +839,8 @@ fun ConnectionsScreen(
                 viewModel.testSpa(host, config)
             },
             onDismiss = { editingProfileId = null },
-            onSave = { updated, cfTunnel, mcpTunnel ->
-                viewModel.saveProfileWithEmbeddedCloudflareTunnel(updated, cfTunnel)
+            onSave = { updated, cfTunnel, mcpTunnel, stunnelBlob ->
+                viewModel.saveProfileWithEmbeddedCloudflareTunnel(updated, cfTunnel, stunnelBlob)
                 viewModel.reconcileMcpReverseTunnel(updated.id, mcpTunnel)
                 editingProfileId = null
             },
@@ -975,15 +1010,33 @@ fun ConnectionsScreen(
         val pfRulesFlow = remember(profile.id) { viewModel.portForwardRules(profile.id) }
         val pfRules by pfRulesFlow.collectAsState()
         val allSessions by viewModel.sessions.collectAsState()
-        val activeForwards = allSessions.values
-            .filter { it.profileId == profile.id }
-            .flatMap { it.activeForwards }
+        val tlsSessions by viewModel.tlsSessions.collectAsState()
+        val embeddedTlsMode = produceState(initialValue = false, key1 = profile.id, key2 = profile.isTls) {
+            if (profile.isTls) {
+                val owned = viewModel.embeddedCloudflareTunnelFor(profile.id)
+                val blob = owned?.configText?.let { sh.haven.core.tunnel.StunnelConfigBlob.parse(it) }
+                value = blob?.upstreamMode == sh.haven.core.tunnel.StunnelUpstreamMode.RAW_TCP
+            }
+        }
+        val activeForwards = if (profile.isTls) {
+            tlsSessions[profile.id]?.activeForwards.orEmpty()
+        } else {
+            allSessions.values
+                .filter { it.profileId == profile.id }
+                .flatMap { it.activeForwards }
+        }
+        val isRawTcpTls = profile.isTls && (
+            tlsSessions[profile.id]?.upstreamMode == sh.haven.core.tunnel.StunnelUpstreamMode.RAW_TCP ||
+                embeddedTlsMode.value
+            )
 
         PortForwardDialog(
             profileLabel = profile.label,
             profileId = profile.id,
             rules = pfRules,
             activeForwards = activeForwards,
+            isTlsTunnel = profile.isTls,
+            tlsRawTcpMode = isRawTcpTls,
             onSave = { rule -> viewModel.savePortForwardRule(rule) },
             onDelete = { ruleId -> viewModel.deletePortForwardRule(ruleId, profile.id) },
             onDismiss = { portForwardProfile = null },
@@ -1143,6 +1196,12 @@ fun ConnectionsScreen(
                     // tunnels are per-connection and managed via Route through
                     // inside ConnectionEditDialog; Import rclone config… now
                     // lives inside New Connection → Cloud Storage (rclone).)
+                    IconButton(onClick = { showImportSshHosts = true }) {
+                        Icon(
+                            Icons.Filled.UploadFile,
+                            contentDescription = stringResource(R.string.ssh_import_menu),
+                        )
+                    }
                     IconButton(onClick = { showNewGroupDialog = true }) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.connections_new_group_action))
                     }
@@ -1233,6 +1292,23 @@ fun ConnectionsScreen(
                 DirectConnectRow(target = directTarget, onClick = connectDirectly)
             }
 
+            val savedIds = remember(connections) { connections.mapTo(HashSet()) { it.id } }
+            val activeEphemeralSessions = remember(sessions, savedIds) {
+                sessions.values.filter { s ->
+                    s.profileId !in savedIds && (
+                        s.status == SshSessionManager.SessionState.Status.CONNECTED ||
+                            s.status == SshSessionManager.SessionState.Status.CONNECTING ||
+                            s.status == SshSessionManager.SessionState.Status.RECONNECTING
+                        )
+                }
+            }
+            activeEphemeralSessions.forEach { session ->
+                ActiveEphemeralSessionRow(
+                    session = session,
+                    onDisconnect = { viewModel.disconnect(session.profileId) },
+                )
+            }
+
             // Linux VM card — shown when Terminal app is installed and not hidden in settings
             if (connections.isEmpty()) {
                 EmptyState()
@@ -1262,7 +1338,10 @@ fun ConnectionsScreen(
                         .forEach { siblingOverrides.remove(it.key) }
                 }
                 fun orderedDependents(parentId: String): List<ConnectionProfile> =
-                    applySiblingOrder(storedDependents[parentId].orEmpty(), siblingOverrides[parentId])
+                    sh.haven.core.data.preferences.ProtectedItemKey.sortPinnedFirst(
+                        applySiblingOrder(storedDependents[parentId].orEmpty(), siblingOverrides[parentId]),
+                        pinnedItemKeys,
+                    ) { sh.haven.core.data.preferences.ProtectedItemKey.connection(it.id) }
                 val dependentsByParent = storedDependents.mapValues { orderedDependents(it.key) }
                 val renderedAsChild = dependentsByParent.values.flatten().map { it.id }.toSet()
                 // Local profiles show in the list like every other transport.
@@ -1286,16 +1365,20 @@ fun ConnectionsScreen(
                 val groupMap = groups.associateBy { it.id }
                 val byGroup = allTopLevel.filter { it.groupId != null }.groupBy { it.groupId!! }
 
-                // Canonical ordering: ungrouped profiles by sortOrder, then each group (by group sortOrder)
-                // with its profiles (by profile sortOrder) — all as one flat list of keys.
+                // Canonical ordering: ungrouped profiles by (pinned, sortOrder), then each group (by group sortOrder)
+                // with its profiles by (pinned, sortOrder) — all as one flat list of keys.
                 val canonicalFlatIds = buildList {
-                    allTopLevel.filter { it.groupId == null }
-                        .sortedBy { it.sortOrder }
+                    sh.haven.core.data.preferences.ProtectedItemKey.sortPinnedFirst(
+                        allTopLevel.filter { it.groupId == null }.sortedBy { it.sortOrder },
+                        pinnedItemKeys,
+                    ) { sh.haven.core.data.preferences.ProtectedItemKey.connection(it.id) }
                         .forEach { add(it.id) }
                     groups.sortedBy { it.sortOrder }.forEach { group ->
                         add("group-${group.id}")
-                        byGroup[group.id].orEmpty()
-                            .sortedBy { it.sortOrder }
+                        sh.haven.core.data.preferences.ProtectedItemKey.sortPinnedFirst(
+                            byGroup[group.id].orEmpty().sortedBy { it.sortOrder },
+                            pinnedItemKeys,
+                        ) { sh.haven.core.data.preferences.ProtectedItemKey.connection(it.id) }
                             .forEach { add(it.id) }
                     }
                 }
@@ -1391,6 +1474,17 @@ fun ConnectionsScreen(
 
                 val lazyListState = rememberLazyListState()
                 val collapsedGroupIds = groups.filter { it.collapsed }.map { it.id }.toSet()
+                fun allChildIdsOf(id: String): List<String> =
+                    dependentsByParent[id].orEmpty().map { it.id }
+                fun visibleChildIdsOf(id: String): List<String> =
+                    if (!isFiltering && id in collapsedParentIds) {
+                        emptyList()
+                    } else {
+                        orderedDependents(id).map { it.id }
+                    }
+                val liftedChildIds = draggedChildId?.let { root ->
+                    subtreeIds(root, ::visibleChildIdsOf).toSet()
+                }.orEmpty()
 
                 // Build display list from reorderedIds (respecting filter + collapsed state)
                 val displayIds = if (isFiltering) {
@@ -1400,11 +1494,11 @@ fun ConnectionsScreen(
                             val group = groupMap[gid]
                             val groupLabelMatches = group?.label?.lowercase()?.contains(query) == true
                             groupLabelMatches || byGroup[gid].orEmpty().any { p ->
-                                matchesFilter(p) || dependentsByParent[p.id]?.any { matchesFilter(it) } == true
+                                subtreeMatchesFilter(p.id, profileMap, ::allChildIdsOf, filterText)
                             }
                         } else {
                             val p = allTopLevel.find { it.id == key }
-                            p != null && (matchesFilter(p) || dependentsByParent[p.id]?.any { matchesFilter(it) } == true)
+                            p != null && subtreeMatchesFilter(p.id, profileMap, ::allChildIdsOf, filterText)
                         }
                     }
                 } else {
@@ -1457,6 +1551,14 @@ fun ConnectionsScreen(
                         } else {
                             val profile = allTopLevel.find { it.id == key } ?: return@forEach
                             val isDragged = !isFiltering && draggedId == profile.id
+                            val topHasDependents = profile.id in dependentsByParent
+                            val topCollapsed = !isFiltering && profile.id in collapsedParentIds
+                            val topDependentCount = if (topHasDependents) {
+                                dependentDescendantCount(profile.id, ::allChildIdsOf)
+                            } else {
+                                0
+                            }
+                            val topKey = sh.haven.core.data.preferences.ProtectedItemKey.connection(profile.id)
                             item(key = key) {
                                 ConnectionTreeItem(
                                     profile = profile,
@@ -1470,7 +1572,16 @@ fun ConnectionsScreen(
                                     isConnecting = connectingProfileId == profile.id ||
                                         groupLaunchState?.connectingIds?.contains(profile.id) == true,
                                     hasKeys = sshKeys.isNotEmpty(),
-                                    hasDependents = profile.id in dependentsByParent,
+                                    hasDependents = topHasDependents,
+                                    isCollapsed = topCollapsed,
+                                    dependentCount = topDependentCount,
+                                    onToggleCollapsed = { viewModel.toggleParentCollapsed(profile.id) },
+                                    isPinned = topKey in pinnedItemKeys,
+                                    isLocked = topKey in lockedItemKeys,
+                                    onTogglePin = { viewModel.toggleConnectionPinned(profile.id) },
+                                    onToggleLock = { title, subtitle ->
+                                        viewModel.toggleConnectionLocked(profile.id, title, subtitle)
+                                    },
                                     jumpHostLabel = profile.jumpProfileId?.let { profileMap[it]?.label },
                                     onTap = {
                                         val id = effectiveIdentityFor(profile, groupMap, identities)
@@ -1478,11 +1589,12 @@ fun ConnectionsScreen(
                                             profile, profileStatuses[profile.id], sshKeys,
                                             id != null && (id.keyId != null || id.password != null),
                                             viewModel, onNavigateToSmb, onNavigateToRclone, onNavigateToEmail, onNavigateToChat,
+                                            onOpenPortForwards = { portForwardProfile = profile },
                                         ) { connectingProfile = profile }
                                     },
                                     onRename = { newLabel -> viewModel.saveConnection(profile.copy(label = newLabel)) },
                                     onEdit = { editingProfileId = profile.id },
-                                    onDelete = { viewModel.deleteConnection(profile.id) },
+                                    onDelete = { title, subtitle -> viewModel.deleteConnection(profile.id, title, subtitle) },
                                     onDuplicate = { viewModel.duplicateConnection(profile.id) },
                                     onDisconnect = { viewModel.disconnect(profile.id) },
                                     onDeployKey = { deployingProfile = profile },
@@ -1560,35 +1672,27 @@ fun ConnectionsScreen(
                                     },
                                 )
                             }
-                            // Dependent children (jump hosts), recursive so chains
-                            // deeper than one level (A → B → C) all render. Iterative
-                            // DFS via a stack so we can stay inside LazyListScope
-                            // without needing to invent a self-recursive lambda.
-                            // Cycle guard: visited set prevents an infinite loop if
-                            // someone manages to create a jumpProfileId cycle. (#116)
                             val ancestorDragged = draggedId == profile.id
-                            val visited = mutableSetOf<String>(profile.id)
-                            val stack = ArrayDeque<DependentRow>()
-                            val topKids = dependentsByParent[profile.id].orEmpty()
-                            // Push in reverse so the popped order matches sibling order.
-                            for (i in topKids.indices.reversed()) {
-                                stack.addFirst(
-                                    DependentRow(
-                                        profile = topKids[i],
-                                        parentId = profile.id,
-                                        indent = 1,
-                                        isLastAtLevel = i == topKids.lastIndex,
-                                        lifted = topKids[i].id == draggedChildId,
-                                    ),
-                                )
-                            }
-                            while (stack.isNotEmpty()) {
-                                val row = stack.removeFirst()
+                            val visibleDependents = visibleDependentsUnder(
+                                rootId = profile.id,
+                                collapsedParentIds = collapsedParentIds,
+                                isFiltering = isFiltering,
+                                childrenOf = { dependentsByParent[it].orEmpty() },
+                            )
+                            visibleDependents.forEach { row ->
                                 val dep = row.profile
                                 val depIndent = row.indent
                                 val isLastAtLevel = row.isLastAtLevel
                                 val parentId = row.parentId
-                                if (!visited.add(dep.id)) continue
+                                val depHasDependents = dep.id in dependentsByParent
+                                val depCollapsed = !isFiltering && dep.id in collapsedParentIds
+                                val depCount = if (depHasDependents) {
+                                    dependentDescendantCount(dep.id, ::allChildIdsOf)
+                                } else {
+                                    0
+                                }
+                                val isChildLifted = dep.id in liftedChildIds
+                                val depKey = sh.haven.core.data.preferences.ProtectedItemKey.connection(dep.id)
                                 item(key = dep.id) {
                                     ConnectionTreeItem(
                                         profile = dep,
@@ -1602,7 +1706,16 @@ fun ConnectionsScreen(
                                         isConnecting = connectingProfileId == dep.id ||
                                             groupLaunchState?.connectingIds?.contains(dep.id) == true,
                                         hasKeys = sshKeys.isNotEmpty(),
-                                        hasDependents = dep.id in dependentsByParent,
+                                        hasDependents = depHasDependents,
+                                        isCollapsed = depCollapsed,
+                                        dependentCount = depCount,
+                                        onToggleCollapsed = { viewModel.toggleParentCollapsed(dep.id) },
+                                        isPinned = depKey in pinnedItemKeys,
+                                        isLocked = depKey in lockedItemKeys,
+                                        onTogglePin = { viewModel.toggleConnectionPinned(dep.id) },
+                                        onToggleLock = { title, subtitle ->
+                                            viewModel.toggleConnectionLocked(dep.id, title, subtitle)
+                                        },
                                         jumpHostLabel = null,
                                         onTap = {
                                             val id = effectiveIdentityFor(dep, groupMap, identities)
@@ -1610,11 +1723,12 @@ fun ConnectionsScreen(
                                                 dep, profileStatuses[dep.id], sshKeys,
                                                 id != null && (id.keyId != null || id.password != null),
                                                 viewModel, onNavigateToSmb, onNavigateToRclone, onNavigateToEmail, onNavigateToChat,
+                                                onOpenPortForwards = { portForwardProfile = dep },
                                             ) { connectingProfile = dep }
                                         },
                                         onRename = { newLabel -> viewModel.saveConnection(dep.copy(label = newLabel)) },
                                         onEdit = { editingProfileId = dep.id },
-                                        onDelete = { viewModel.deleteConnection(dep.id) },
+                                        onDelete = { title, subtitle -> viewModel.deleteConnection(dep.id, title, subtitle) },
                                         onDuplicate = { viewModel.duplicateConnection(dep.id) },
                                         onDisconnect = { viewModel.disconnect(dep.id) },
                                         onDeployKey = { deployingProfile = dep },
@@ -1627,7 +1741,7 @@ fun ConnectionsScreen(
                                         enableDrag = !isFiltering,
                                         // Follows a dragged top-level ancestor, or
                                         // the dependent being dragged above it.
-                                        dragModifier = if (ancestorDragged || row.lifted) Modifier
+                                        dragModifier = if (ancestorDragged || isChildLifted) Modifier
                                             .zIndex(1f)
                                             .offset(
                                                 y = with(LocalDensity.current) {
@@ -1650,12 +1764,11 @@ fun ConnectionsScreen(
                                             val neighbour = siblings
                                                 .getOrNull(siblings.indexOf(dep.id) + if (down) 1 else -1)
                                                 ?: return@ConnectionTreeItem
-                                            // The neighbour moves with everything nested
+                                            // The neighbour moves with everything visibly nested
                                             // under it, so that whole block is the step.
                                             val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
-                                            val dist = subtreeIds(neighbour) { id ->
-                                                orderedDependents(id).map { it.id }
-                                            }.sumOf { id -> visibleItems.find { it.key == id }?.size ?: 0 }
+                                            val dist = subtreeIds(neighbour, ::visibleChildIdsOf)
+                                                .sumOf { id -> visibleItems.find { it.key == id }?.size ?: 0 }
                                             if (dist <= 0 || abs(childDragOffset) <= dist / 2) {
                                                 return@ConnectionTreeItem
                                             }
@@ -1674,19 +1787,6 @@ fun ConnectionsScreen(
                                                 viewModel.updateSortOrder(id, idx)
                                             }
                                         },
-                                    )
-                                }
-                                // Push this dep's children at the next indent level.
-                                val grandKids = dependentsByParent[dep.id].orEmpty()
-                                for (i in grandKids.indices.reversed()) {
-                                    stack.addFirst(
-                                        DependentRow(
-                                            profile = grandKids[i],
-                                            parentId = dep.id,
-                                            indent = depIndent + 1,
-                                            isLastAtLevel = i == grandKids.lastIndex,
-                                            lifted = row.lifted || grandKids[i].id == draggedChildId,
-                                        ),
                                     )
                                 }
                             }
@@ -1806,6 +1906,69 @@ private fun DirectConnectRow(target: String, onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun ActiveEphemeralSessionRow(
+    session: SshSessionManager.SessionState,
+    onDisconnect: () -> Unit,
+) {
+    val forwardSummary = remember(session.activeForwards) {
+        session.activeForwards.joinToString(", ") { fwd ->
+            val actualPort = fwd.actualBoundPort
+            when (fwd.type) {
+                SshSessionManager.PortForwardType.DYNAMIC ->
+                    "SOCKS5 ${fwd.bindAddress}:$actualPort"
+                SshSessionManager.PortForwardType.LOCAL ->
+                    "-L ${fwd.bindAddress}:$actualPort -> ${fwd.targetHost}:${fwd.targetPort}"
+                SshSessionManager.PortForwardType.REMOTE ->
+                    "-R ${fwd.bindAddress}:${fwd.bindPort} -> ${fwd.targetHost}:${fwd.targetPort}"
+            }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 8.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(STATUS_SLOT_WIDTH), contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Filled.Cable,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Text(
+                session.label.ifBlank { session.profileId },
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (forwardSummary.isNotEmpty()) {
+                Text(
+                    forwardSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onDisconnect) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.common_disconnect),
+            )
+        }
+    }
+}
+
 private fun quickConnectAction(
     input: String,
     viewModel: ConnectionsViewModel,
@@ -1814,15 +1977,14 @@ private fun quickConnectAction(
     clearInput: () -> Unit,
     errorMessage: String,
 ) {
-    val profile = viewModel.parseQuickConnect(input)
-    if (profile == null) {
+    // #751, #919: Quick Connect dials an ephemeral one-off profile and stages
+    // any parsed -D/-L/-R forwards without writing to the database.
+    val ephemeral = viewModel.prepareQuickConnect(input)
+    if (ephemeral == null) {
         viewModel.showError(errorMessage)
         return
     }
     clearInput()
-    // #751: the quick-connect bar is a one-off by design — dial it ephemeral
-    // instead of saving a profile the user never asked to keep.
-    val ephemeral = profile.copy().also { it.ephemeral = true }
     if (ephemeral.isLocal) {
         viewModel.connect(ephemeral, "")
     } else if (sshKeys.isNotEmpty()) {
@@ -1862,10 +2024,17 @@ private fun onTapProfile(
     onNavigateToRclone: (String) -> Unit,
     onNavigateToEmail: (String) -> Unit,
     onNavigateToChat: (String) -> Unit,
+    onOpenPortForwards: () -> Unit = {},
     showPasswordDialog: () -> Unit,
 ) {
     if (profile.isLocal) {
         viewModel.connect(profile, "")
+    } else if (profile.isTls) {
+        if (profileStatus == ProfileStatus.CONNECTED) {
+            onOpenPortForwards()
+        } else {
+            viewModel.connect(profile, "")
+        }
     } else if (profileStatus == ProfileStatus.CONNECTED && profile.isEmail) {
         onNavigateToEmail(profile.id)
     } else if (profileStatus == ProfileStatus.CONNECTED && profile.isOpenai) {
@@ -1975,11 +2144,18 @@ private fun ConnectionTreeItem(
     isConnecting: Boolean,
     hasKeys: Boolean,
     hasDependents: Boolean,
+    isCollapsed: Boolean = false,
+    dependentCount: Int = 0,
+    onToggleCollapsed: () -> Unit = {},
+    isPinned: Boolean = false,
+    isLocked: Boolean = false,
+    onTogglePin: () -> Unit = {},
+    onToggleLock: (title: String, subtitle: String) -> Unit = { _, _ -> },
     jumpHostLabel: String?,
     onTap: () -> Unit,
     onRename: (String) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (title: String, subtitle: String) -> Unit,
     onDuplicate: () -> Unit,
     onDisconnect: () -> Unit,
     onDeployKey: () -> Unit,
@@ -2000,6 +2176,9 @@ private fun ConnectionTreeItem(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showForgetPasswordConfirm by remember { mutableStateOf(false) }
+    val unlockAuthTitle = stringResource(R.string.connections_auth_unlock_title)
+    val deleteAuthTitle = stringResource(R.string.connections_auth_delete_title)
+    val authSubtitle = stringResource(R.string.connections_auth_subtitle, profile.label)
 
     if (showRenameDialog) {
         RenameDialog(
@@ -2020,7 +2199,7 @@ private fun ConnectionTreeItem(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
-                    onDelete()
+                    onDelete(deleteAuthTitle, authSubtitle)
                 }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -2053,7 +2232,14 @@ private fun ConnectionTreeItem(
         )
     }
 
-    Box(modifier = dragModifier) {
+    sh.haven.core.ui.SwipeLockBox(
+        isLocked = isLocked,
+        actionContentDescription = stringResource(
+            if (isLocked) R.string.connections_menu_unlock else R.string.connections_menu_lock,
+        ),
+        onToggleLock = { onToggleLock(unlockAuthTitle, authSubtitle) },
+        modifier = dragModifier,
+    ) {
         // IntrinsicSize.Min so the tree connector can fill the row's height:
         // rows grow when the host text wraps, and a fixed-height connector
         // left gaps in the line between one row and the next.
@@ -2139,11 +2325,40 @@ private fun ConnectionTreeItem(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    profile.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        profile.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (isPinned) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Filled.PushPin,
+                            contentDescription = stringResource(R.string.connections_badge_pinned_cd),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    if (isLocked) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = stringResource(R.string.connections_badge_locked_cd),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    if (isCollapsed && dependentCount > 0) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "($dependentCount)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodyMedium,
                     LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2176,6 +2391,8 @@ private fun ConnectionTreeItem(
                             else -> profile.rcloneProvider ?: stringResource(R.string.connections_rclone_provider_cloud)
                         }
                         Text("$providerLabel \u2022 ${profile.rcloneRemoteName ?: ""}")
+                    } else if (profile.isTls) {
+                        Text("TLS \u2022 ${profile.host}:${profile.port}")
                     } else if (profile.isOpenai) {
                         val via = when {
                             jumpHostLabel != null && indent == 0 -> " " + stringResource(R.string.connections_list_via, jumpHostLabel)
@@ -2213,11 +2430,34 @@ private fun ConnectionTreeItem(
                 val currentOnDragStart by rememberUpdatedState(onDragStart)
                 val currentOnDrag by rememberUpdatedState(onDrag)
                 val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+                val currentOnToggleCollapsed by rememberUpdatedState(onToggleCollapsed)
+                var dragArmedInGesture by remember { mutableStateOf(false) }
                 val haptics = LocalHapticFeedback.current
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(48.dp)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                dragArmedInGesture = false
+                            }
+                        }
+                        .pointerInput(hasDependents) {
+                            if (hasDependents) {
+                                // #925: quick tap on the handle folds/unfolds dependent
+                                // sub-connections; waitForUpOrCancellation inside
+                                // detectTapGestures cancels on vertical list scroll (#489),
+                                // and dragArmedInGesture suppresses tap after long-press.
+                                detectTapGestures(
+                                    onTap = {
+                                        if (!dragArmedInGesture) {
+                                            currentOnToggleCollapsed()
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         .pointerInput(Unit) {
                             // Long-press to arm, rather than dragging on touch
                             // slop. The handle sits in the scroll path, so a
@@ -2228,6 +2468,7 @@ private fun ConnectionTreeItem(
                             // move.
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    dragArmedInGesture = true
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     currentOnDragStart()
                                 },
@@ -2238,11 +2479,30 @@ private fun ConnectionTreeItem(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Filled.DragHandle,
-                        contentDescription = stringResource(R.string.connections_reorder),
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
+                    if (hasDependents) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Filled.DragHandle,
+                                contentDescription = stringResource(R.string.connections_reorder),
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Icon(
+                                if (isCollapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                                contentDescription = stringResource(
+                                    if (isCollapsed) R.string.connections_expand else R.string.connections_collapse,
+                                ),
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            Icons.Filled.DragHandle,
+                            contentDescription = stringResource(R.string.connections_reorder),
+                            tint = MaterialTheme.colorScheme.outline,
+                        )
+                    }
                 }
             }
         }
@@ -2251,6 +2511,60 @@ private fun ConnectionTreeItem(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
         ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isPinned) R.string.connections_menu_unpin else R.string.connections_menu_pin,
+                        ),
+                    )
+                },
+                leadingIcon = { Icon(Icons.Filled.PushPin, null) },
+                onClick = {
+                    showMenu = false
+                    onTogglePin()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isLocked) R.string.connections_menu_unlock else R.string.connections_menu_lock,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (isLocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                        null,
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onToggleLock(unlockAuthTitle, authSubtitle)
+                },
+            )
+            if (hasDependents && enableDrag) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (isCollapsed) R.string.connections_expand else R.string.connections_collapse,
+                            ),
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (isCollapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                            null,
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onToggleCollapsed()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.common_rename)) },
                 leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, null) },
@@ -2266,7 +2580,7 @@ private fun ConnectionTreeItem(
                 leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
                 onClick = { showMenu = false; onDuplicate() },
             )
-            if (profile.isSsh) {
+            if (profile.isSsh || profile.isTls) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.connections_menu_port_forwards)) },
                     leadingIcon = { Icon(Icons.Filled.SyncAlt, null) },
@@ -2334,9 +2648,26 @@ private fun ConnectionTreeItem(
                 )
             }
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.common_delete)) },
-                leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                onClick = { showMenu = false; showDeleteConfirm = true },
+                text = {
+                    Text(
+                        stringResource(
+                            if (isLocked) R.string.connections_delete_locked_hint else R.string.common_delete,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (isLocked) Icons.Filled.Lock else Icons.Filled.Delete,
+                        null,
+                    )
+                },
+                enabled = !isLocked,
+                onClick = {
+                    if (!isLocked) {
+                        showMenu = false
+                        showDeleteConfirm = true
+                    }
+                },
             )
         }
     }
@@ -2670,17 +3001,6 @@ private fun ConnectionGroupHeader(
 
 /** Width of the status-dot slot, and of one level of tree indent. */
 private val STATUS_SLOT_WIDTH = 28.dp
-
-/** One dependent row queued for the connection list's depth-first walk. */
-private data class DependentRow(
-    val profile: ConnectionProfile,
-    /** The profile this row is drawn under, whose children it reorders among. */
-    val parentId: String,
-    val indent: Int,
-    val isLastAtLevel: Boolean,
-    /** This row, or a dependent above it, is the one being dragged. */
-    val lifted: Boolean,
-)
 
 /**
  * Swap a group with the group above or below it, carrying its connections

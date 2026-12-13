@@ -74,12 +74,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.toArgb
@@ -118,7 +119,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.core.view.ViewCompat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
@@ -222,6 +225,40 @@ private var mouseHintShownThisSession = false
  * input for two days, and an over-eager version that nagged on every tab
  * switch would be worse than the silence it replaces.
  */
+internal data class KeyboardReflowFlags(
+    val reflowOnKeyboard: Boolean,
+    val allowAltScreenKeyboardReflow: Boolean,
+)
+
+internal fun resolveKeyboardReflowFlags(
+    mode: UserPreferencesRepository.TerminalKeyboardReflowMode,
+    isMouseMode: Boolean,
+    isAltScreen: Boolean,
+    isMultiplexer: Boolean = false,
+    muxPaneState: OscHandler.MuxPaneState? = null,
+): KeyboardReflowFlags = when (mode) {
+    UserPreferencesRepository.TerminalKeyboardReflowMode.OFF ->
+        KeyboardReflowFlags(reflowOnKeyboard = false, allowAltScreenKeyboardReflow = false)
+    UserPreferencesRepository.TerminalKeyboardReflowMode.AUTO -> {
+        val effectiveMux = isMultiplexer || muxPaneState != null
+        if (effectiveMux) {
+            val muxNeedsReflow = muxPaneState != null &&
+                (muxPaneState.innerAltScreen || muxPaneState.windowPanes > 1)
+            KeyboardReflowFlags(
+                reflowOnKeyboard = muxNeedsReflow,
+                allowAltScreenKeyboardReflow = muxNeedsReflow,
+            )
+        } else {
+            KeyboardReflowFlags(
+                reflowOnKeyboard = isAltScreen,
+                allowAltScreenKeyboardReflow = true,
+            )
+        }
+    }
+    UserPreferencesRepository.TerminalKeyboardReflowMode.ALWAYS ->
+        KeyboardReflowFlags(reflowOnKeyboard = true, allowAltScreenKeyboardReflow = true)
+}
+
 internal fun shouldShowMouseHint(
     appRequestedMouse: Boolean,
     preferenceEnabled: Boolean,
@@ -630,6 +667,9 @@ fun TerminalScreen(
     newSessionProfileId: String? = null,
     openLocalShellProfileId: String? = null,
     openLocalShellDeId: String? = null,
+    openLocalShellDistroId: String? = null,
+    openLocalShellLabel: String? = null,
+    openLocalShellNonce: Long = 0L,
     isActive: Boolean = false,
     terminalModifier: Modifier = Modifier,
     fontSize: Int = UserPreferencesRepository.DEFAULT_FONT_SIZE,
@@ -666,6 +706,7 @@ fun TerminalScreen(
     defaultComposeMode: Boolean = false,
     mouseInputEnabled: Boolean = true,
     terminalRightClick: Boolean = false,
+    terminalMouseDrag: Boolean = false,
     tapToPositionCursorOnPrompt: Boolean = false,
     allowStandardKeyboard: Boolean = false,
     onToggleStandardKeyboard: () -> Unit = {},
@@ -685,6 +726,12 @@ fun TerminalScreen(
      * for plain shells. OR'd with the mouse-mode heuristic below.
      */
     reflowTerminalOnKeyboard: Boolean = false,
+    keyboardReflowMode: UserPreferencesRepository.TerminalKeyboardReflowMode =
+        if (reflowTerminalOnKeyboard) {
+            UserPreferencesRepository.TerminalKeyboardReflowMode.ALWAYS
+        } else {
+            UserPreferencesRepository.TerminalKeyboardReflowMode.AUTO
+        },
     showTabBar: Boolean = true,
     onFullscreenChanged: (Boolean) -> Unit = {},
     onNavigateToConnections: () -> Unit = {},
@@ -1281,9 +1328,14 @@ fun TerminalScreen(
     // it while this screen is composed, so a request fired from the Desktop
     // tab was dropped before TerminalScreen existed. Consuming a pending id
     // here runs once the screen is composed after the pager switch.
-    LaunchedEffect(openLocalShellProfileId) {
+    LaunchedEffect(openLocalShellProfileId, openLocalShellNonce) {
         if (openLocalShellProfileId != null) {
-            viewModel.addLocalTabForProfile(openLocalShellProfileId, desktopDeId = openLocalShellDeId)
+            viewModel.addLocalTabForProfile(
+                openLocalShellProfileId,
+                label = openLocalShellLabel,
+                desktopDeId = openLocalShellDeId,
+                prootDistroIdOverride = openLocalShellDistroId,
+            )
         }
     }
 
@@ -1929,10 +1981,20 @@ fun TerminalScreen(
                     tabs.firstOrNull { it.sessionId == s.rightSessionId }
                 }
 
+                val screenOrientation = LocalConfiguration.current.orientation
+                var sharedKeyboardHiddenHeightPx by remember(screenOrientation) { mutableIntStateOf(0) }
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .then(terminalModifier),
+                        .then(terminalModifier)
+                        .onSizeChanged { size ->
+                            val imeBottom = ViewCompat.getRootWindowInsets(view)
+                                ?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+                            if (imeBottom == 0 && size.height > 0) {
+                                sharedKeyboardHiddenHeightPx = size.height
+                            }
+                        },
                 ) {
                     if (splitLayout != null && leftSplitTab != null && rightSplitTab != null) {
                         val leftFocused = splitLayout.focusedSide == SplitSide.LEFT
@@ -1977,9 +2039,11 @@ fun TerminalScreen(
                                         autoShowKeyboardInTerminal = autoShowKeyboardInTerminal,
                                         defaultComposeMode = defaultComposeMode,
                                         imeRestoreTick = imeRestoreTick,
-                                        reflowTerminalOnKeyboard = reflowTerminalOnKeyboard,
+                                        keyboardReflowMode = keyboardReflowMode,
+                                        keyboardHiddenHeightPx = sharedKeyboardHiddenHeightPx,
                                         mouseInputEnabled = mouseInputEnabled,
                                         terminalRightClick = terminalRightClick,
+                                        terminalMouseDrag = terminalMouseDrag,
                                         swipeArrowsMode = swipeArrowsMode,
                                         isShiftActive = { shiftActive },
                                         interceptCtrlShiftV = interceptCtrlShiftV,
@@ -2037,9 +2101,11 @@ fun TerminalScreen(
                                         autoShowKeyboardInTerminal = autoShowKeyboardInTerminal,
                                         defaultComposeMode = defaultComposeMode,
                                         imeRestoreTick = imeRestoreTick,
-                                        reflowTerminalOnKeyboard = reflowTerminalOnKeyboard,
+                                        keyboardReflowMode = keyboardReflowMode,
+                                        keyboardHiddenHeightPx = sharedKeyboardHiddenHeightPx,
                                         mouseInputEnabled = mouseInputEnabled,
                                         terminalRightClick = terminalRightClick,
+                                        terminalMouseDrag = terminalMouseDrag,
                                         swipeArrowsMode = swipeArrowsMode,
                                         isShiftActive = { shiftActive },
                                         interceptCtrlShiftV = interceptCtrlShiftV,
@@ -2075,9 +2141,11 @@ fun TerminalScreen(
                                 autoShowKeyboardInTerminal = autoShowKeyboardInTerminal,
                                 defaultComposeMode = defaultComposeMode,
                                 imeRestoreTick = imeRestoreTick,
-                                reflowTerminalOnKeyboard = reflowTerminalOnKeyboard,
+                                keyboardReflowMode = keyboardReflowMode,
+                                keyboardHiddenHeightPx = sharedKeyboardHiddenHeightPx,
                                 mouseInputEnabled = mouseInputEnabled,
                                 terminalRightClick = terminalRightClick,
+                                terminalMouseDrag = terminalMouseDrag,
                                 swipeArrowsMode = swipeArrowsMode,
                                 isShiftActive = { shiftActive },
                                 interceptCtrlShiftV = interceptCtrlShiftV,
@@ -2510,9 +2578,11 @@ private fun TerminalPaneHost(
     autoShowKeyboardInTerminal: Boolean,
     defaultComposeMode: Boolean,
     imeRestoreTick: Int,
-    reflowTerminalOnKeyboard: Boolean,
+    keyboardReflowMode: UserPreferencesRepository.TerminalKeyboardReflowMode,
+    keyboardHiddenHeightPx: Int = 0,
     mouseInputEnabled: Boolean,
     terminalRightClick: Boolean,
+    terminalMouseDrag: Boolean = false,
     swipeArrowsMode: Boolean,
     isShiftActive: () -> Boolean,
     interceptCtrlShiftV: Boolean,
@@ -2718,6 +2788,15 @@ private fun TerminalPaneHost(
     }
     val pasteShortcut: (() -> Unit)? = if (interceptCtrlShiftV) doPaste else null
 
+    val muxPaneState by tab.oscHandler.muxPaneState.collectAsState()
+    val reflowFlags = resolveKeyboardReflowFlags(
+        mode = keyboardReflowMode,
+        isMouseMode = isMouseMode,
+        isAltScreen = isAltScreen,
+        isMultiplexer = !tab.multiplexerName.isNullOrBlank(),
+        muxPaneState = muxPaneState,
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalClipboardManager provides smartClipboard) {
             HavenTerminal(
@@ -2732,7 +2811,9 @@ private fun TerminalPaneHost(
                 keyboardEnabled = isFocusedPane,
                 showSoftKeyboard = autoShowKeyboardInTerminal && isFocusedPane,
                 imeRestoreTick = if (isActive && isFocusedPane) imeRestoreTick else 0,
-                reflowOnKeyboard = isMouseMode || isAltScreen || reflowTerminalOnKeyboard,
+                reflowOnKeyboard = reflowFlags.reflowOnKeyboard,
+                allowAltScreenKeyboardReflow = reflowFlags.allowAltScreenKeyboardReflow,
+                keyboardHiddenHeightPx = keyboardHiddenHeightPx,
                 backgroundColor = paneBg,
                 foregroundColor = paneFg,
                 backgroundOpacity = paneBgOpacity,
@@ -2813,6 +2894,7 @@ private fun TerminalPaneHost(
                 scrollQuantumMultiplier =
                     if (swipeArrowsMode && !isMouseMode) swipeArrowsQuantumMultiplier(fontSize) else 1f,
                 mouseModeActive = isMouseMode && mouseInputEnabled,
+                immediateMouseDrag = isMouseMode && mouseInputEnabled && terminalMouseDrag && !swipeArrowsMode,
                 keyboardMode = keyboardMode,
                 tapToPositionCursorOnPrompt = tapToPositionCursorOnPrompt,
             )
@@ -3193,6 +3275,7 @@ internal fun buildTerminalGestureCallback(
     isAltScreen: Boolean,
     mouseInputEnabled: Boolean,
     terminalRightClick: Boolean,
+    terminalMouseDrag: Boolean = false,
     swipeArrowsMode: Boolean,
     isEmulatorAltScreenActive: () -> Boolean,
     cursorKeyAppMode: () -> Boolean,
@@ -3410,7 +3493,7 @@ private fun VncSettingsDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(depthExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
                     ExposedDropdownMenu(
                         expanded = depthExpanded,

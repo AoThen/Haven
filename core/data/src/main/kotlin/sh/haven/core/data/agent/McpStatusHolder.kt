@@ -46,7 +46,81 @@ data class NearCarrierStatus(
     val profileId: String? = null,
     val profileLabel: String? = null,
     val remotePort: Int = 8730,
+    val remoteHttpsPort: Int? = null,
 )
+
+enum class McpClientTransport {
+    SSH_FORWARD,
+    TUNNEL,
+    LAN,
+    DEVICE_LOCAL_HTTPS,
+    DEVICE_LOCAL_HTTP,
+}
+
+data class ActiveMcpEndpoint(
+    val url: String,
+    val transport: McpClientTransport,
+    val sshProfileLabel: String? = null,
+) {
+    val isDeviceLocal: Boolean
+        get() = transport == McpClientTransport.DEVICE_LOCAL_HTTP ||
+            transport == McpClientTransport.DEVICE_LOCAL_HTTPS
+}
+
+/**
+ * Resolve the primary reachable MCP endpoint URL and transport for `Copy agent
+ * endpoint URL` and `Copy MCP client config` (#926).
+ *
+ * Remote carriers take precedence when live (SSH `-R` forward — preferring its
+ * forwarded HTTPS port when `Expose local HTTPS listener` is active and bound,
+ * otherwise its bound HTTP `remotePort` — then WireGuard/tunnel, then Wi-Fi/LAN).
+ * When no remote carrier is active, prefer the local HTTPS listener if enabled,
+ * otherwise the bound local HTTP listener, and mark both device-local.
+ */
+fun resolveActiveMcpEndpoint(
+    nearCarrier: NearCarrierStatus,
+    tunnelUrl: String?,
+    lanUrl: String?,
+    httpsUrl: String?,
+    localUrl: String?,
+): ActiveMcpEndpoint = when {
+    nearCarrier.active -> ActiveMcpEndpoint(
+        url = if (!httpsUrl.isNullOrBlank() && nearCarrier.remoteHttpsPort != null) {
+            "https://127.0.0.1:${nearCarrier.remoteHttpsPort}/mcp"
+        } else {
+            "http://127.0.0.1:${nearCarrier.remotePort}/mcp"
+        },
+        transport = McpClientTransport.SSH_FORWARD,
+        sshProfileLabel = nearCarrier.profileLabel,
+    )
+    !tunnelUrl.isNullOrBlank() -> ActiveMcpEndpoint(
+        url = tunnelUrl,
+        transport = McpClientTransport.TUNNEL,
+    )
+    !lanUrl.isNullOrBlank() -> ActiveMcpEndpoint(
+        url = lanUrl,
+        transport = McpClientTransport.LAN,
+    )
+    !httpsUrl.isNullOrBlank() -> ActiveMcpEndpoint(
+        url = httpsUrl,
+        transport = McpClientTransport.DEVICE_LOCAL_HTTPS,
+    )
+    else -> ActiveMcpEndpoint(
+        url = localUrl?.takeIf { it.isNotBlank() } ?: "http://127.0.0.1:8730/mcp",
+        transport = McpClientTransport.DEVICE_LOCAL_HTTP,
+    )
+}
+
+fun buildMcpClientConfigJson(endpointUrl: String): String = """
+    {
+      "mcpServers": {
+        "haven": {
+          "type": "http",
+          "url": "$endpointUrl"
+        }
+      }
+    }
+""".trimIndent()
 
 /**
  * Cross-module bridge for live MCP-server status that UI feature modules need to
@@ -75,6 +149,20 @@ class McpStatusHolder @Inject constructor() {
 
     fun setNearCarrier(status: NearCarrierStatus) {
         _nearCarrier.value = status
+    }
+
+    private val _localEndpointUrl = MutableStateFlow<String?>(null)
+    val localEndpointUrl: StateFlow<String?> = _localEndpointUrl.asStateFlow()
+
+    fun setLocalEndpointUrl(url: String?) {
+        _localEndpointUrl.value = url
+    }
+
+    private val _lanEndpointUrl = MutableStateFlow<String?>(null)
+    val lanEndpointUrl: StateFlow<String?> = _lanEndpointUrl.asStateFlow()
+
+    fun setLanEndpointUrl(url: String?) {
+        _lanEndpointUrl.value = url
     }
 
     private val _httpsEndpointUrl = MutableStateFlow<String?>(null)

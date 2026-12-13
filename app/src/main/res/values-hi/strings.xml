@@ -32,6 +32,10 @@
     <string name="common_github">GitHub</string>
     <string name="common_support">सहायता</string>
     <string name="common_unlock">अनलॉक करें</string>
+    <string name="share_intake_saved_one">डाउनलोड में सहेजा गया: %1$s</string>
+    <string name="share_intake_saved_many">डाउनलोड में %1$d फ़ाइलें सहेजी गईं</string>
+    <string name="share_intake_partial">डाउनलोड में %2$d में से %1$d फ़ाइलें सहेजी गईं</string>
+    <string name="share_intake_failed">साझा फ़ाइल डाउनलोड में सहेजी नहीं जा सकी</string>
 
     <!-- Battery optimization -->
     <string name="battery_title">कनेक्शन सक्रिय रखें?</string>
@@ -87,10 +91,10 @@
     <string name="app_desktop_delete_distro_confirm_title">%1$s हटाएँ?</string>
     <string name="app_desktop_delete_distro_confirm_body">यह rootfs को मिटा देता है और उसकी डिस्क जगह वापस ले लेता है। इस डिस्ट्रो में इंस्टॉल किए गए पैकेज और फ़ाइलें खो जाएँगी। अगली बार खोलने पर यह फिर से तैयार हो जाएगा।</string>
     <string name="app_desktop_add_distro">+ %1$s  (~%2$d MB)</string>
-    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s — एम्युलेटेड, धीमा  (~%3$d MB)</string>
+    <string name="app_desktop_add_foreign_distro">+ %1$s %2$s (एम्युलेटेड: धीमा, अधिक बैटरी खपत, ~%3$d MB)</string>
     <string name="app_desktop_add_distro_confirm_title">%1$s डाउनलोड करें?</string>
     <string name="app_desktop_add_distro_confirm_body">यह rootfs डाउनलोड और निकालेगा, लगभग %1$d MB। धीमे कनेक्शन पर कुछ समय लग सकता है।</string>
-    <string name="app_desktop_add_foreign_distro_confirm_body">यह emulated उपयोग के लिए %1$s rootfs डाउनलोड और निकालेगा, लगभग %2$d MB। धीमे कनेक्शन पर कुछ समय लग सकता है।</string>
+    <string name="app_desktop_add_foreign_distro_confirm_body">यह QEMU एम्युलेशन के लिए %1$s rootfs डाउनलोड और निकालेगा, लगभग %2$d MB। एम्युलेटेड डिस्ट्रो धीमे चलते हैं और नेटिव डिस्ट्रो की तुलना में अधिक CPU और बैटरी का उपयोग करते हैं। धीमे कनेक्शन पर कुछ समय लग सकता है।</string>
     <string name="app_desktop_usb_drive_picker_title">कौन-सी USB ड्राइव खोलें?</string>
     <string name="app_desktop_usb_route_title">%1$s कैसे खोलें?</string>
     <string name="app_desktop_usb_route_body">Android ने यह ड्राइव “%1$s” के रूप में माउंट की है। इसे सीधे ब्राउज़ करें (तेज़), या एक छोटी Linux VM में खोलें — चालू होने में धीमी, पर वह उन फ़ाइल सिस्टम को पढ़ सकती है जिन्हें Android नहीं पढ़ सकता, जैसे ext4/GPT पार्टीशन और LUKS।</string>
@@ -223,6 +227,11 @@
     <string name="app_system_vm_import_gpu">GPU त्वरण</string>
     <string name="app_system_vm_import_uefi">UEFI फ़र्मवेयर (OVMF)</string>
     <string name="app_system_vm_import_tpm2">TPM 2.0 (swtpm, Windows 11)</string>
+    <string name="app_system_vm_import_ports">लूपबैक TCP पोर्ट फ़ॉरवर्ड</string>
+    <string name="app_system_vm_import_ports_hint">127.0.0.1 पर वैकल्पिक host:guest जोड़े (जैसे SSH या ADB के लिए 2222:22, 5555:5555; होस्ट पोर्ट 1024–65535)।</string>
+    <string name="app_system_vm_edit_ports_cd">%1$s के लिए पोर्ट फ़ॉरवर्ड</string>
+    <string name="app_system_vm_edit_ports_title">पोर्ट फ़ॉरवर्ड · %1$s</string>
+    <string name="app_system_vm_running_with_ports">चालू · VNC 127.0.0.1:%1$d · TCP %2$s</string>
 
     <!-- Desktop manager: desktops inside the UML guest (docs/plans/uml-dm.md) -->
     <string name="app_uml_desktop_title">UML गेस्ट डेस्कटॉप</string>
@@ -428,4 +437,59 @@
     <string name="widget_config_sort_saved">सहेजा गया क्रम</string>
     <string name="widget_config_sort_recent">हाल ही में जुड़े पहले</string>
     <string name="widget_config_save">सहेजें</string>
+    <string name="agent_sign_title">SSH कुंजी के उपयोग की अनुमति दें?</string>
+    <string name="agent_sign_from">से: %1$s</string>
+    <string name="agent_sign_key">कुंजी: %1$s</string>
+    <string name="agent_sign_explain">इस कनेक्शन पर किसी चीज़ ने आपके फ़ॉरवर्ड किए गए एजेंट से इस कुंजी से हस्ताक्षर करने को कहा।</string>
+    <string name="agent_sign_allow">अनुमति दें</string>
+    <string name="agent_sign_deny">अस्वीकार करें</string>
+    <string name="agent_sign_prompt_subtitle">%1$s, कुंजी %2$s</string>
+    <string name="agent_sign_channel_name">SSH कुंजी उपयोग अनुरोध</string>
+    <string name="agent_sign_channel_desc">फ़ॉरवर्ड की गई SSH एजेंट कुंजी के हस्ताक्षर करने से पहले पूछता है। सेटिंग्स में चुने गए प्रतीक्षा समय में उत्तर न मिलने पर अस्वीकार।</string>
+    <string name="agent_sign_notif_title">SSH कुंजी उपयोग: %1$s</string>
+    <string name="agent_sign_notif_tap">कुंजी %1$s हस्ताक्षर करना चाहती है। अनुमति दें?</string>
+    <string name="agent_sign_notif_verify">कुंजी %1$s हस्ताक्षर करना चाहती है। Haven में सत्यापित करने के लिए टैप करें।</string>
+    <string name="agent_sign_notif_timeout">उत्तर न देने पर %1$d सेकंड में अपने आप अस्वीकार।</string>
+    <string name="agent_sign_notif_public_title">SSH कुंजी उपयोग अनुरोध</string>
+    <string name="agent_sign_notif_public_text">उत्तर देने के लिए अनलॉक करें।</string>
+    <string name="agent_sign_purpose_login">उद्देश्य: %1$s के रूप में लॉग इन</string>
+    <string name="agent_sign_purpose_sshsig">उद्देश्य: डेटा पर हस्ताक्षर (लेबल %1$s)</string>
+    <string name="agent_sign_purpose_unknown">उद्देश्य: पहचाना नहीं गया</string>
+    <string name="app_desktop_spice_compression_cd">SPICE छवि संपीड़न</string>
+    <string name="app_desktop_spice_compression_auto">स्वतः (सर्वर डिफ़ॉल्ट)</string>
+    <string name="app_desktop_spice_compression_off">बंद (असंपीड़ित)</string>
+    <string name="app_desktop_pull_oci_image">OCI / Docker इमेज पुल करें…</string>
+    <string name="app_desktop_oci_dialog_title">OCI / Docker इमेज पुल करें</string>
+    <string name="app_desktop_oci_description">कंटेनर डेमन के बिना सीधे Docker Hub, GHCR, Quay या अन्य OCI v2 रजिस्ट्री से सार्वजनिक कंटेनर इमेज डाउनलोड करें और उसकी लेयर्स गेस्ट rootfs में निकालें।</string>
+    <string name="app_desktop_oci_ref_hint">इमेज संदर्भ (जैसे ubuntu:24.04 या ghcr.io/owner/app:tag)</string>
+    <string name="app_desktop_oci_arch">आर्किटेक्चर</string>
+    <string name="app_desktop_oci_auto">स्वतः</string>
+    <string name="app_desktop_oci_confirm">पुल करें</string>
+    <string name="app_desktop_oci_subtitle">OCI · %1$s · %2$d MB</string>
+    <string name="app_recipe_catalog_button">कैटलॉग ब्राउज़ करें…</string>
+    <string name="app_recipe_catalog_title">गेस्ट रेसिपी कैटलॉग</string>
+    <string name="app_recipe_catalog_description">कैटलॉग URL से ऐप विंडो और सर्विस रेसिपी ब्राउज़ करें। जोड़ने से पहले जनरेट की गई शेल स्क्रिप्ट जांचें।</string>
+    <string name="app_recipe_catalog_url_label">कैटलॉग HTTPS URL</string>
+    <string name="app_recipe_catalog_reload">लोड करें</string>
+    <string name="app_recipe_catalog_reset_url">URL रीसेट करें</string>
+    <string name="app_recipe_catalog_search_label">रेसिपी फ़िल्टर करें</string>
+    <string name="app_recipe_catalog_compatible_only">सक्रिय डिस्ट्रो के अनुकूल</string>
+    <string name="app_recipe_catalog_inspect_script">स्क्रिप्ट</string>
+    <string name="app_recipe_catalog_already_added">जोड़ा गया</string>
+    <string name="app_recipe_catalog_empty">इस कैटलॉग में कोई मेल खाती रेसिपी नहीं है।</string>
+    <string name="app_recipe_catalog_add_selected">चयनित जोड़ें (%1$d)</string>
+    <string name="app_recipe_catalog_packs_heading">ऐप विंडो (%1$d)</string>
+    <string name="app_recipe_catalog_services_heading">गेस्ट सेवाएं (%1$d)</string>
+    <string name="app_recipe_catalog_back">वापस</string>
+    <string name="app_item_pin">शीर्ष पर पिन करें</string>
+    <string name="app_item_unpin">अनपिन करें</string>
+    <string name="app_item_lock">हटाने से लॉक करें</string>
+    <string name="app_item_unlock">अनलॉक करें</string>
+    <string name="app_item_pinned_cd">पिन किया गया</string>
+    <string name="app_item_locked_cd">लॉक किया गया</string>
+    <string name="app_item_auth_unlock_title">आइटम अनलॉक करें</string>
+    <string name="app_item_auth_delete_title">लॉक किया गया आइटम हटाएं</string>
+    <string name="app_item_auth_subtitle">%1$s को बदलने के लिए प्रमाणित करें</string>
+    <string name="app_system_vm_delete_confirm_title">%1$s हटाएं?</string>
+    <string name="app_system_vm_delete_confirm_body">यह डिवाइस स्टोरेज से वर्चुअल मशीन डिस्क इमेज को स्थायी रूप से हटा देता है।</string>
 </resources>

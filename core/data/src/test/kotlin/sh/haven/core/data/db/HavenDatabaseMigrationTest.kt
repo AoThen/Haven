@@ -71,6 +71,8 @@ class HavenDatabaseMigrationTest {
                 HavenDatabase.MIGRATION_94_95,
                 HavenDatabase.MIGRATION_95_96,
                 HavenDatabase.MIGRATION_96_97,
+                HavenDatabase.MIGRATION_97_98,
+                HavenDatabase.MIGRATION_98_99,
             )
             .build()
 
@@ -112,6 +114,8 @@ class HavenDatabaseMigrationTest {
                 HavenDatabase.MIGRATION_94_95,
                 HavenDatabase.MIGRATION_95_96,
                 HavenDatabase.MIGRATION_96_97,
+                HavenDatabase.MIGRATION_97_98,
+                HavenDatabase.MIGRATION_98_99,
             )
             .build()
 
@@ -168,6 +172,8 @@ class HavenDatabaseMigrationTest {
                 HavenDatabase.MIGRATION_94_95,
                 HavenDatabase.MIGRATION_95_96,
                 HavenDatabase.MIGRATION_96_97,
+                HavenDatabase.MIGRATION_97_98,
+                HavenDatabase.MIGRATION_98_99,
             )
             .build()
 
@@ -260,6 +266,8 @@ class HavenDatabaseMigrationTest {
                 HavenDatabase.MIGRATION_94_95,
                 HavenDatabase.MIGRATION_95_96,
                 HavenDatabase.MIGRATION_96_97,
+                HavenDatabase.MIGRATION_97_98,
+                HavenDatabase.MIGRATION_98_99,
             )
             .build()
 
@@ -285,6 +293,7 @@ class HavenDatabaseMigrationTest {
                         "localColorPrompt", "localCustomPs1", "localShellCommand",
                         "rdpClipboard", "rdpAudioMode", "rdpSharedFolderUri",
                         "rdpLocation", "rdpCamera", "rdpMicrophone",
+                        "rdpUseKerberos", "rdpKdcUrl",
                     ),
                 ),
             )
@@ -312,6 +321,8 @@ class HavenDatabaseMigrationTest {
                 HavenDatabase.MIGRATION_94_95,
                 HavenDatabase.MIGRATION_95_96,
                 HavenDatabase.MIGRATION_96_97,
+                HavenDatabase.MIGRATION_97_98,
+                HavenDatabase.MIGRATION_98_99,
             )
             .build()
 
@@ -367,6 +378,8 @@ class HavenDatabaseMigrationTest {
                 assertEquals(false, loadedDefault?.rdpLocation)
                 assertEquals(false, loadedDefault?.rdpCamera)
                 assertEquals(false, loadedDefault?.rdpMicrophone)
+                assertEquals(false, loadedDefault?.rdpUseKerberos)
+                assertNull(loadedDefault?.rdpKdcUrl)
                 assertEquals(false, loadedDefault?.localShellRoot)
                 assertNull(loadedDefault?.localWorkingDir)
                 assertEquals(false, loadedDefault?.localColorPrompt)
@@ -395,6 +408,36 @@ class HavenDatabaseMigrationTest {
                 assertEquals(true, loadedRootLocal?.localColorPrompt)
                 assertEquals("[haven] # ", loadedRootLocal?.localCustomPs1)
                 assertEquals("/data/adb/ksu/bin/zsh", loadedRootLocal?.localShellCommand)
+
+                val krbRdp = sh.haven.core.data.db.entities.ConnectionProfile(
+                    id = "rdp-krb-920",
+                    label = "Corp Kerberos RDP",
+                    host = "win11.corp.example",
+                    port = 3389,
+                    username = "alice@corp.example",
+                    connectionType = "RDP",
+                    rdpUseNla = true,
+                    rdpUseKerberos = true,
+                    rdpKdcUrl = "tcp://dc01.corp.example:88",
+                )
+                dao.upsert(krbRdp)
+                val loadedKrb = dao.getById("rdp-krb-920")
+                assertEquals(true, loadedKrb?.rdpUseKerberos)
+                assertEquals("tcp://dc01.corp.example:88", loadedKrb?.rdpKdcUrl)
+                assertEquals("AUTO", loadedKrb?.spiceCompression)
+
+                val lz4Spice = sh.haven.core.data.db.entities.ConnectionProfile(
+                    id = "spice-lz4-607",
+                    label = "Virtio-3D Guest",
+                    host = "192.168.122.70",
+                    port = 5900,
+                    username = "",
+                    connectionType = "SPICE",
+                    spicePort = 5900,
+                    spiceCompression = "LZ4",
+                )
+                dao.upsert(lz4Spice)
+                assertEquals("LZ4", dao.getById("spice-lz4-607")?.spiceCompression)
             }
         } finally {
             db.close()

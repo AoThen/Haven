@@ -93,6 +93,20 @@ data class ConnectionProfile @Ignore constructor(
      */
     val rdpUseNla: Boolean = true,
     /**
+     * #920: use Kerberos authentication inside CredSSP / NLA (SPNEGO).
+     * Requires `rdpUseNla = true` and a hostname/FQDN target so the
+     * `TERMSRV/<hostname>` SPN can be built. Off by default.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val rdpUseKerberos: Boolean = false,
+    /**
+     * #920: optional manual KDC server (`host`, `host:port`, or `tcp://host:88`).
+     * When null/blank and `rdpUseKerberos` is true, Haven discovers the KDC via
+     * `_kerberos._tcp.<realm>` DNS SRV records on the active network.
+     */
+    @ColumnInfo(defaultValue = "NULL")
+    val rdpKdcUrl: String? = null,
+    /**
      * RDP colour depth in bits per pixel. Default 32 — required by
      * Windows when the EGFX `SUPPORT_DYN_VC_GFX_PROTOCOL` early-cap
      * flag is set (v5.24.69+). 16 worked against every server type
@@ -153,6 +167,13 @@ data class ConnectionProfile @Ignore constructor(
     val spicePassword: String? = null,
     val spiceSshForward: Boolean = false,
     val spiceSshProfileId: String? = null,
+    /**
+     * #607: preferred SPICE still-image compression mode sent via
+     * `SPICE_MSGC_DISPLAY_PREFERRED_COMPRESSION` (`"AUTO"`, `"LZ4"`, `"AUTO_LZ"`,
+     * `"AUTO_GLZ"`, `"QUIC"`, `"GLZ"`, `"LZ"`, or `"OFF"`). Default `"AUTO"`.
+     */
+    @ColumnInfo(defaultValue = "'AUTO'")
+    val spiceCompression: String = "AUTO",
     /**
      * #606: optional per-profile keyboard layout override (BCP-47 tag such as
      * `"es-ES"`, `"en-US"`, `"de-DE"`, `"fr-FR"`). Null uses the device locale.
@@ -553,6 +574,8 @@ data class ConnectionProfile @Ignore constructor(
         rdpSshForward: Boolean,
         rdpSshProfileId: String?,
         rdpUseNla: Boolean,
+        rdpUseKerberos: Boolean,
+        rdpKdcUrl: String?,
         rdpColorDepth: Int,
         rdpClipboard: Boolean,
         rdpAudioMode: String,
@@ -564,6 +587,7 @@ data class ConnectionProfile @Ignore constructor(
         spicePassword: String?,
         spiceSshForward: Boolean,
         spiceSshProfileId: String?,
+        spiceCompression: String,
         keyboardLayout: String?,
         glkvmPort: Int?,
         glkvmPassword: String?,
@@ -681,6 +705,8 @@ data class ConnectionProfile @Ignore constructor(
         rdpSshForward = rdpSshForward,
         rdpSshProfileId = rdpSshProfileId,
         rdpUseNla = rdpUseNla,
+        rdpUseKerberos = rdpUseKerberos,
+        rdpKdcUrl = rdpKdcUrl,
         rdpColorDepth = rdpColorDepth,
         rdpClipboard = rdpClipboard,
         rdpAudioMode = rdpAudioMode,
@@ -692,6 +718,7 @@ data class ConnectionProfile @Ignore constructor(
         spicePassword = spicePassword,
         spiceSshForward = spiceSshForward,
         spiceSshProfileId = spiceSshProfileId,
+        spiceCompression = spiceCompression,
         keyboardLayout = keyboardLayout,
         glkvmPort = glkvmPort,
         glkvmPassword = glkvmPassword,
@@ -1003,6 +1030,13 @@ data class ConnectionProfile @Ignore constructor(
 
     /** SAF-backed "local folder" file location (#415) — browses a persisted [safTreeUri] tree. */
     val isSaf: Boolean get() = connectionType == "SAF"
+
+    /**
+     * First-class client-mode `stunnel` TLS tunnel connection (#937) backed by an
+     * embedded [TunnelConfig] (`type == STUNNEL`, linked via [tunnelConfigId]) and
+     * multi-rule `-L` / `-D` port forwards in [PortForwardRule].
+     */
+    val isTls: Boolean get() = connectionType == "TLS"
 
     /** Opt-in UID-0 local filesystem tab (#799) — synthetic in-memory profile, never persisted in Room. */
     val isRoot: Boolean get() = connectionType == "ROOT"
